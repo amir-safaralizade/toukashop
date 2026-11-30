@@ -4,66 +4,39 @@ namespace Tests\Feature;
 
 use App\Models\Order;
 use App\Models\User;
-use App\Services\OrderService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Mockery;
 use Tests\TestCase;
 
 class CardCheckoutTest extends TestCase
 {
+    use \Tests\Concerns\BuildsCartSchema;
     protected function setUp(): void
     {
         parent::setUp();
+        $this->buildCartSchema();
         Schema::create('properties', function (Blueprint $t) {
             $t->id(); $t->string('title'); $t->string('type'); $t->string('value')->nullable();
         });
         Schema::create('provinces', function (Blueprint $t) { $t->id(); });
         Schema::create('cities', function (Blueprint $t) { $t->id(); $t->integer('province_id'); });
-        Schema::create('products', function (Blueprint $t) { $t->id(); $t->integer('transportation_unit')->default(0); });
-        Schema::create('orders', function (Blueprint $t) {
-            $t->id(); $t->integer('user_id'); $t->string('status');
-            foreach (['total_price', 'discount_amount', 'final_price'] as $column) $t->integer($column)->default(0);
-            foreach (['fullname', 'phone', 'notes', 'payment_method'] as $column) $t->string($column)->nullable();
-            $t->timestamps();
-        });
-        Schema::create('order_items', function (Blueprint $t) {
-            $t->id(); $t->integer('order_id'); $t->integer('product_id')->nullable();
-        });
-        Schema::create('shipments', function (Blueprint $t) {
-            $t->id(); $t->integer('order_id');
-            foreach (['status', 'shipping_provider', 'tracking_number', 'postal_code', 'shipping_address'] as $column) $t->string($column)->nullable();
-            foreach (['shipping_province_id', 'shipping_city_id', 'shipping_cost'] as $column) $t->integer($column);
-            $t->timestamps();
-        });
-        Schema::create('transactions', function (Blueprint $t) {
-            $t->id(); $t->morphs('payable'); $t->integer('amount');
-            foreach (['gateway', 'status', 'our_token'] as $column) $t->string($column);
-            $t->string('request_ip')->nullable(); $t->timestamps();
-        });
         DB::table('provinces')->insert(['id' => 1]);
         DB::table('cities')->insert(['id' => 1, 'province_id' => 1]);
-        DB::table('orders')->insert(['id' => 1, 'user_id' => 7, 'status' => 'pending', 'total_price' => 100000]);
-        DB::table('order_items')->insert(['order_id' => 1]);
+        $cart = \App\Models\Cart::create(['user_id' => 7, 'active_user_id' => 7, 'total_price' => 200, 'final_price' => 200]);
+        $cart->items()->create(['product_id' => 1, 'product_variant_id' => 1, 'quantity' => 2, 'unit_price' => 100, 'total_price' => 200]);
         $user = new User;
         $user->forceFill(['id' => 7, 'is_guest' => false]);
         $this->actingAs($user);
         $this->withoutMiddleware();
-        // Stock reservation has its own tests; isolate checkout persistence here.
-        $service = Mockery::mock(OrderService::class);
-        $service->shouldReceive('finalizeOrder')->once()->andReturnUsing(function ($order) {
-            $order->update(['status' => 'ready_to_pay']);
-        });
-        $this->app->instance(OrderService::class, $service);
     }
 
-    private function checkout(): \Illuminate\Testing\TestResponse
+    private function checkout(string $method = 'card'): \Illuminate\Testing\TestResponse
     {
         return $this->post(route('cart.finalize'), [
             'fullname' => 'Customer', 'phone' => '09120000000', 'postal_code' => '1234567890',
             'shipping_province_id' => 1, 'shipping_city_id' => 1,
-            'shipping_address' => 'Test address', 'shipping_method' => 'Vanguard_Post', 'payment_method' => 'card',
+            'shipping_address' => 'Test address', 'shipping_method' => 'Vanguard_Post', 'payment_method' => $method,
         ]);
     }
 
@@ -79,6 +52,108 @@ class CardCheckoutTest extends TestCase
         $this->assertSame('manual', $payment->gateway);
         $this->assertSame('pending', $payment->status);
         $this->assertEquals($order->final_price, $payment->amount);
+        $this->assertSame('checked_out', \App\Models\Cart::findOrFail(1)->status);
+        $this->assertSame(8, (int) DB::table('product_variants')->value('stock'));
+        $this->checkout()->assertNotFound();
+        $this->assertSame(1, Order::count());
+        $this->assertSame(1, DB::table('transactions')->count());
+        $this->assertSame(8, (int) DB::table('product_variants')->value('stock'));
+    }
+
+    public function test_reopening_payment_reuses_attempt_and_old_failure_preserves_stock(): void
+    {
+        $this->mock(\App\Services\Sms\SmsService::class)->shouldReceive('sendTemplate')->once()->andReturn(true);
+        $this->checkout('online');
+        $order = Order::findOrFail(1);
+        $old = $order->transactions()->create(['our_token' => 'older', 'gateway' => 'zibal', 'amount' => 200, 'status' => 'pending']);
+        $service = $this->mock(\App\Services\Payment\PaymentService::class);
+        $service->shouldReceive('pay')->once()->andReturnUsing(function ($dto) use ($order) {
+            $order->transactions()->create(['our_token' => $dto->our_token, 'gateway' => 'zibal', 'amount' => 200, 'status' => 'pending']);
+            return 'https://example.test/pay';
+        });
+        $link = route('payment.redirect', [$order, config('payment.active_provider')]);
+        $this->get($link)->assertRedirect('https://example.test/pay');
+        $this->get($link)->assertRedirect('https://example.test/pay');
+
+        $service->shouldReceive('verify')->twice()->andReturnUsing(function ($dto) use ($old) {
+            $success = $dto->transaction->id !== $old->id;
+            $dto->transaction->update(['status' => $success ? 'success' : 'failed']);
+            return $success;
+        });
+        $this->get(route('payment.callback', 'older'))->assertRedirect();
+        $this->assertSame('ready_to_pay', $order->fresh()->status);
+        $this->assertDatabaseHas('product_variants', ['id' => 1, 'stock' => 8]);
+        $token = $order->transactions()->latest('id')->value('our_token');
+        $this->get(route('payment.callback', $token))->assertRedirect();
+        $this->get(route('payment.callback', $token))->assertRedirect();
+        $this->assertSame('paid', $order->fresh()->status);
+        $this->assertDatabaseHas('product_variants', ['id' => 1, 'stock' => 8]);
+    }
+
+    public function test_scheduled_inquiry_releases_only_after_bank_confirms_failure(): void
+    {
+        $this->checkout('online');
+        $order = Order::findOrFail(1);
+        $attempt = $order->transactions()->create(['gateway' => 'zibal', 'amount' => 200, 'status' => 'pending', 'Authority' => '123']);
+        $this->travel(20)->minutes();
+        \Illuminate\Support\Facades\Http::fakeSequence()->push(['result' => 100, 'status' => -1])->push(['result' => 100, 'status' => 3]);
+        $this->artisan('payments:reconcile')->assertSuccessful();
+        $this->assertSame('pending', $attempt->fresh()->status);
+        $this->assertSame('ready_to_pay', $order->fresh()->status);
+        $this->travel(6)->minutes();
+        $this->artisan('payments:reconcile')->assertSuccessful();
+        $this->assertSame('failed', $attempt->fresh()->status);
+        $this->assertSame('pending', $order->fresh()->status);
+        $this->assertDatabaseHas('product_variants', ['stock' => 10]);
+    }
+
+    public function test_inquiry_settles_without_callback_and_review_retry_is_idempotent(): void
+    {
+        $this->checkout('online');
+        $order = Order::findOrFail(1);
+        $attempt = $order->transactions()->create(['gateway' => 'zibal', 'amount' => 200, 'status' => 'pending', 'Authority' => '123']);
+        $order->update(['final_price' => 250]);
+        $this->travel(20)->minutes();
+        \Illuminate\Support\Facades\Http::fakeSequence()->push(['result' => 100, 'status' => 2, 'amount' => 2000])->push(['result' => 100]);
+        $this->artisan('payments:reconcile')->assertSuccessful();
+        $this->assertSame('success', $attempt->fresh()->status);
+        $this->assertSame('open', $attempt->fresh()->review_state);
+        $order->update(['final_price' => 200]);
+        $attempt->forceFill(['review_state' => 'retry'])->save();
+        $this->mock(\App\Services\Sms\SmsService::class)->shouldReceive('sendTemplate')->once()->andReturn(true);
+        $this->artisan('payments:reconcile')->assertSuccessful();
+        $this->artisan('payments:reconcile')->assertSuccessful();
+        $this->assertSame('paid', $order->fresh()->status);
+        $this->assertSame('resolved', $attempt->fresh()->review_state);
+        $this->assertDatabaseHas('product_variants', ['stock' => 8]);
+    }
+
+    public function test_receipt_keeps_catalog_details_after_product_changes(): void
+    {
+        Schema::table('products', fn (Blueprint $t) => $t->string('name')->nullable());
+        DB::table('products')->update(['name' => 'Original']);
+        DB::table('media_files')->insert(['fileable_type' => \App\Models\Product::class, 'fileable_id' => 1,
+            'group' => 'main_image', 'path' => 'uploads/original.jpg']);
+        Schema::table('attribute_values', fn (Blueprint $t) => $t->string('value'));
+        Schema::table('attributes', fn (Blueprint $t) => $t->string('title'));
+        DB::table('attributes')->insert(['id' => 1, 'title' => 'Size']);
+        DB::table('attribute_values')->insert(['id' => 1, 'attribute_id' => 1, 'value' => 'XL']);
+        DB::table('product_variant_attributes')->insert(['product_variant_id' => 1, 'attribute_value_id' => 1, 'attribute_id' => 1]);
+        $this->checkout();
+        DB::table('attribute_values')->update(['value' => 'M']);
+        DB::table('products')->update(['name' => 'Changed']);
+        DB::table('media_files')->update(['path' => 'uploads/new.jpg']);
+        $details = Order::findOrFail(1)->items()->sole()->receiptDetails();
+        $this->assertSame([['label' => 'Size', 'value' => 'XL']], $details['attributes']);
+        $this->assertSame('Original', $details['name']);
+        $this->assertSame('uploads/original.jpg', $details['image_path']);
+    }
+
+    public function test_cod_redirects_to_the_persisted_order(): void
+    {
+        $this->checkout('cod')->assertRedirect(route('account.orders.show', 1));
+        $this->assertDatabaseHas('orders', ['id' => 1, 'payment_method' => 'cod']);
+        $this->assertDatabaseHas('product_variants', ['id' => 1, 'stock' => 8]);
     }
 
     public function test_payment_failure_rolls_back_order_finalization(): void
@@ -89,7 +164,9 @@ class CardCheckoutTest extends TestCase
             $this->checkout();
             $this->fail('Expected payment persistence to fail.');
         } catch (\Illuminate\Database\QueryException $exception) {
-            $this->assertSame('pending', Order::findOrFail(1)->status);
+            $this->assertSame(0, Order::count());
+            $this->assertSame('active', \App\Models\Cart::findOrFail(1)->status);
+            $this->assertSame(10, (int) DB::table('product_variants')->value('stock'));
             $this->assertSame(0, DB::table('shipments')->count());
         }
     }

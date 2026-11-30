@@ -48,106 +48,96 @@ class ZibalGateway implements PaymentGatewayInterface
             return false;
         }
 
-        try {
-            $maxAttempts = 3;
-            $attempt = 0;
-            $success = false;
+        $maxAttempts = 3;
+        $attempt = 0;
+        $success = false;
 
-            while ($attempt < $maxAttempts && !$success) {
-                $attempt++;
+        while ($attempt < $maxAttempts && !$success) {
+            $attempt++;
 
-                try {
-                    $parameters = [
-                        "merchant" => config('payment.zibal.merchantId'),
-                        "trackId"  => $trackId,
+            try {
+                $parameters = [
+                    "merchant" => config('payment.zibal.merchantId'),
+                    "trackId"  => $trackId,
+                ];
+
+                $response = $this->postToZibal('verify', $parameters);
+
+                // Extract optional fields (names from Zibal response)
+                $cardNumber = $response->cardNumber ?? null;
+                $refNumber  = $response->refNumber  ?? null;
+
+                if ($response->result == 100) {
+                    // Fresh success: set success fields. But still avoid overwriting existing non-empty fields.
+                    $patch = [
+                        // set status only if not already success
+                        ...($trx->status !== 'success' ? ['status' => 'success'] : []),
+
+                        // set paid_at only if empty
+                        ...(empty($trx->paid_at) ? ['paid_at' => Carbon::now()] : []),
+
+                        // set verify_ip only if empty (do NOT overwrite original)
+                        ...(empty($trx->verify_ip) ? ['verify_ip' => get_client_ip()] : []),
                     ];
 
-                    $response = $this->postToZibal('verify', $parameters);
-
-                    // Extract optional fields (names from Zibal response)
-                    $cardNumber = $response->cardNumber ?? null;
-                    $refNumber  = $response->refNumber  ?? null;
-
-                    if ($response->result == 100) {
-                        // Fresh success: set success fields. But still avoid overwriting existing non-empty fields.
-                        $patch = [
-                            // set status only if not already success
-                            ...($trx->status !== 'success' ? ['status' => 'success'] : []),
-
-                            // set paid_at only if empty
-                            ...(empty($trx->paid_at) ? ['paid_at' => Carbon::now()] : []),
-
-                            // set verify_ip only if empty (do NOT overwrite original)
-                            ...(empty($trx->verify_ip) ? ['verify_ip' => get_client_ip()] : []),
-                        ];
-
-                        // Persist card/ref only if present and not already stored
-                        if ($cardNumber && empty($trx->card_number)) {
-                            $patch['card_pan'] = $cardNumber;
-                        }
-                        if ($refNumber && empty($trx->ref_number)) {
-                            $patch['ref_id'] = $refNumber;
-                        }
-
-                        if (!empty($patch)) {
-                            $trx->fill($patch)->save();
-                        }
-
-                        $success = true;
-                    } elseif ($response->result == 201) {
-                        // Already verified before: DO NOT overwrite existing values.
-                        // Only fill missing fields (status if not success, paid_at if empty, verify_ip if empty),
-                        // and also cardNumber/refNumber if provided and not saved yet.
-                        $patch = [
-                            ...($trx->status !== 'success' ? ['status' => 'success'] : []),
-                            ...(empty($trx->paid_at) ? ['paid_at' => Carbon::now()] : []),
-                            ...(empty($trx->verify_ip) ? ['verify_ip' => get_client_ip()] : []),
-                        ];
-
-                        if ($cardNumber && empty($trx->card_number)) {
-                            $patch['card_pan'] = $cardNumber;
-                        }
-                        if ($refNumber && empty($trx->ref_number)) {
-                            $patch['ref_id'] = $refNumber;
-                        }
-
-                        if (!empty($patch)) {
-                            $trx->fill($patch)->save();
-                        }
-
-                        $success = true;
-                    } else {
-                        $success = false;
-                        $trx->fill([
-                            'status' => 'failed',
-                            'verify_ip' => get_client_ip()
-                        ])->save();
-                        break;
+                    // Persist card/ref only if present and not already stored
+                    if ($cardNumber && empty($trx->card_number)) {
+                        $patch['card_pan'] = $cardNumber;
                     }
-                } catch (\Exception $e) {
-                    if ($attempt >= $maxAttempts) {
-                        // final failure, do NOT overwrite existing fields except status/verify_ip minimally
-                        $patch = [
-                            ...($trx->status !== 'success' ? ['status' => 'failed'] : []),
-                            ...(empty($trx->verify_ip) ? ['verify_ip' => get_client_ip()] : []),
-                        ];
-                        if (!empty($patch)) {
-                            $trx->fill($patch)->save();
-                        }
+                    if ($refNumber && empty($trx->ref_number)) {
+                        $patch['ref_id'] = $refNumber;
+                    }
+
+                    if (!empty($patch)) {
+                        $trx->fill($patch)->save();
+                    }
+
+                    $success = true;
+                } elseif ($response->result == 201) {
+                    // Already verified before: DO NOT overwrite existing values.
+                    // Only fill missing fields (status if not success, paid_at if empty, verify_ip if empty),
+                    // and also cardNumber/refNumber if provided and not saved yet.
+                    $patch = [
+                        ...($trx->status !== 'success' ? ['status' => 'success'] : []),
+                        ...(empty($trx->paid_at) ? ['paid_at' => Carbon::now()] : []),
+                        ...(empty($trx->verify_ip) ? ['verify_ip' => get_client_ip()] : []),
+                    ];
+
+                    if ($cardNumber && empty($trx->card_number)) {
+                        $patch['card_pan'] = $cardNumber;
+                    }
+                    if ($refNumber && empty($trx->ref_number)) {
+                        $patch['ref_id'] = $refNumber;
+                    }
+
+                    if (!empty($patch)) {
+                        $trx->fill($patch)->save();
+                    }
+
+                    $success = true;
+                } else {
+                    // Verification errors also include transient and merchant errors.
+                    // Release stock only after inquiry returns a terminal bank outcome.
+                    $inquiry = $this->postToZibal('v1/inquiry', $parameters);
+                    if ((int) $inquiry->result !== 100 || !in_array((int) ($inquiry->status ?? 0), range(3, 12), true)) {
                         return false;
                     }
-                    // small backoff before next try
-                    usleep(200000); // 200ms
+                    $success = false;
+                    $trx->fill([
+                        'status' => 'failed',
+                        'verify_ip' => get_client_ip()
+                    ])->save();
+                    break;
                 }
+            } catch (\Exception $e) {
+                if ($attempt >= $maxAttempts) {
+                    throw $e;
+                }
+                // small backoff before next try
+                usleep(200000); // 200ms
             }
-            return $success;
-        } catch (\Exception $e) {
-            $trx->fill([
-                'status'    => 'failed',
-                'verify_ip' => get_client_ip(),
-            ])->save();
-            return false;
         }
+        return $success;
     }
 
     private function postToZibal($path, $parameters)
@@ -159,8 +149,14 @@ class ZibalGateway implements PaymentGatewayInterface
         curl_setopt($ch, CURLOPT_POST, 1);
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($parameters));
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 8);
         $response = curl_exec($ch);
         curl_close($ch);
-        return json_decode($response);
+        $decoded = json_decode($response ?: '');
+        if (!isset($decoded->result)) {
+            throw new \RuntimeException('پاسخ معتبری از زیبال دریافت نشد.');
+        }
+        return $decoded;
     }
 }

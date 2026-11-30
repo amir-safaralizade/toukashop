@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Models\OrderItem;
+use App\Models\CartItem;
+use App\Models\Cart;
+use App\Services\CartService;
 use App\Models\Product;
 use App\Models\Province;
 use App\Models\Transaction;
@@ -28,12 +30,12 @@ class CartController extends Controller
         $this->orderService = $orderService;
     }
 
-    private function calculateShippingCost(Order $order): int
+    private function calculateShippingCost(Order|Cart $order): int
     {
         $baseCost = (int) site_setting('shipping-cost', 0);
         $unitCost = (int) site_setting('shipping-unit-cost', 10000);
         $order->loadMissing('items.product');
-        $units = $order->items->sum(fn ($item) => $item->product?->transportation_unit ?? 0);
+        $units = $order->items->sum(fn ($item) => ($item->product?->transportation_unit ?? 0) * $item->quantity);
 
         return (int) ($baseCost + $units * $unitCost);
     }
@@ -249,11 +251,8 @@ class CartController extends Controller
         ]);
 
         $order = DB::transaction(function () use ($request, $postalCode) {
-            $order = Order::where('user_id', auth()->id())
-                ->where('status', 'pending')
-                ->latest()
-                ->lockForUpdate()
-                ->firstOrFail();
+            $cart = Cart::where('active_user_id', auth()->id())->lockForUpdate()->firstOrFail();
+            $order = app(CartService::class)->toOrder($cart);
 
             $order->load('items.product');
             if ($order->items->isEmpty()) {
@@ -312,7 +311,8 @@ class CartController extends Controller
                 ->with('success', 'سفارش شما ثبت شد و در انتظار تأیید پرداخت کارت‌به‌کارت توسط مدیر است.');
         }
 
-        return view('checkout.success', compact('order'));
+        return redirect()->route('account.orders.show', $order)
+            ->with('success', 'سفارش پرداخت در محل ثبت شد.');
     }
 
     public function couponApply(Request $request, CouponService $couponService)
@@ -338,7 +338,7 @@ class CartController extends Controller
         }
     }
 
-    public function updateQuantity(Request $request, OrderItem $item)
+    public function updateQuantity(Request $request, CartItem $item)
     {
         $validated = $request->validate([
             'quantity' => ['required', 'integer', 'min:1'],
@@ -346,7 +346,7 @@ class CartController extends Controller
 
         $order = $item->order;
 
-        if (!$order || $order->status !== 'pending') {
+        if (!$order || $order->status !== 'active') {
             abort(403, 'سبد قابل ویرایش نیست.');
         }
 
@@ -378,33 +378,24 @@ class CartController extends Controller
         ]);
     }
 
-    private function recalculateOrderTotals(Order $order): void
+    private function recalculateOrderTotals(Cart $order): void
     {
         $order->total_price = $order->items()->sum('total_price');
         $order->final_price = $order->total_price - $order->discount_amount;
         $order->save();
     }
 
-    public function deleteFromCart(Request $request, OrderItem $item)
+    public function deleteFromCart(Request $request, CartItem $item)
     {
         $order = $item->order;
 
-        if (!$order || $order->status !== 'pending') {
+        if (!$order || $order->status !== 'active') {
             return $request->ajax()
                 ? response()->json(['error' => 'سبد قابل ویرایش نیست.'], 403)
                 : abort(403, 'سبد قابل ویرایش نیست.');
         }
 
-        // بررسی مالکیت سفارش
-        if (
-            ($order->user_id && auth()->check() && $order->user_id !== auth()->id()) ||
-            ($order->guest_token && $order->guest_token !== session('guest_token'))
-        ) {
-            return $request->ajax()
-                ? response()->json(['error' => 'دسترسی غیرمجاز.'], 403)
-                : abort(403, 'دسترسی غیرمجاز.');
-        }
-
+        abort_unless(auth()->check() && $order->user_id === auth()->id(), 403);
         $item->delete();
         $this->recalculateOrderTotals($order);
 
@@ -424,15 +415,16 @@ class CartController extends Controller
     {
         $order = $this->orderService->getCurrentCart();
 
-        if (!in_array($order->status, ['pending'])) {
+        if (!in_array($order->status, ['active'])) {
             return $request->ajax()
                 ? response()->json(['error' => 'سبد قابل ویرایش نیست.'], 403)
                 : abort(403, 'سبد قابل ویرایش نیست.');
         }
 
-        $order->items()->delete();
+        $order->items()->get()->each->delete();
         $order->total_price = 0;
         $order->discount_amount = 0;
+        $order->coupon_id = null;
         $order->final_price = 0;
         $order->save();
 
@@ -448,8 +440,7 @@ class CartController extends Controller
 
     public function getItemCount()
     {
-        $order = Order::where('user_id', auth()->id())
-            ->where('status', 'pending')
+        $order = Cart::where('active_user_id', auth()->id())
             ->first();
 
         $itemCount = $order

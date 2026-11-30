@@ -6,11 +6,40 @@ use Illuminate\Database\Eloquent\Model;
 
 class OrderItem extends Model
 {
+    protected $casts = ['receipt_snapshot' => 'array'];
+
+    public static function snapshotFor(ProductVariant $variant): array
+    {
+        $product = $variant->product;
+
+        return [
+            'name' => $product->name,
+            'image_path' => $product->firstMedia('main_image')?->path,
+            'attributes' => $variant->attributeValues->map(fn ($value) => [
+                'label' => $value->attribute?->title ?? 'ویژگی',
+                'value' => $value->display_value,
+            ])->values()->all(),
+        ];
+    }
+
+    public function receiptDetails(): array
+    {
+        return $this->receipt_snapshot ?? [
+            'name' => $this->product?->name ?? 'محصول حذف‌شده',
+            'image_path' => $this->product?->mediaFiles->firstWhere('group', 'main_image')?->path,
+            'attributes' => $this->attributeValues->map(fn ($value) => [
+                'label' => $value->attribute?->title ?? 'ویژگی',
+                'value' => $value->display_value,
+            ]),
+        ];
+    }
+
     protected $fillable = [
         'order_id',
         'product_id',
         'product_variant_id', // اضافه کردن ستون
         'quantity',
+        'receipt_snapshot',
         'unit_price',
         'total_price',
     ];

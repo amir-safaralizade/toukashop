@@ -20,18 +20,18 @@ class ShippingUnitCostTest extends TestCase
         DB::table('properties')->insert(['title' => 'shipping-cost', 'type' => 'number', 'value' => '50000']);
         $order = new Order;
         $order->setRelation('items', collect([2, 1])->map(function ($units) {
-            $item = new OrderItem;
+            $item = new OrderItem(['quantity' => 3]);
             $item->setRelation('product', new Product(['transportation_unit' => $units]));
             return $item;
         }));
         $method = new \ReflectionMethod(CartController::class, 'calculateShippingCost');
         $controller = app(CartController::class);
-        $this->assertSame(80000, $method->invoke($controller, $order));
+        $this->assertSame(140000, $method->invoke($controller, $order));
         DB::table('properties')->insert(['title' => 'shipping-unit-cost', 'type' => 'number', 'value' => '20000']);
-        $this->assertSame(110000, $method->invoke($controller, $order));
+        $this->assertSame(230000, $method->invoke($controller, $order));
         DB::table('properties')->where('title', 'shipping-unit-cost')->update(['value' => '0']);
         $this->assertSame(50000, $method->invoke($controller, $order));
         DB::table('properties')->where('title', 'shipping-unit-cost')->update(['value' => null]);
-        $this->assertSame(80000, $method->invoke($controller, $order));
+        $this->assertSame(140000, $method->invoke($controller, $order));
     }
 }

@@ -63,6 +63,7 @@ class OrderService
                 $total = $unitPrice * $quantity;
 
                 $orderItem = $order->items()->create([
+                    'receipt_snapshot' => OrderItem::snapshotFor($variant),
                     'product_id' => $product->id,
                     'product_variant_id' => $variant->id,
                     'quantity' => $quantity,
@@ -199,7 +200,7 @@ class OrderService
     {
         DB::transaction(function () use ($order) {
             $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
-            if ($order->status !== 'ready_to_pay') {
+            if ($order->status !== 'ready_to_pay' || $order->transactions()->whereIn('status', ['pending', 'success'])->exists()) {
                 return;
             }
 
@@ -262,33 +263,10 @@ class OrderService
 
     public function getCurrentCart(bool $createIfNotExists = false, bool $justSize = false)
     {
-        $order = Order::where('user_id', auth()->id())
-            ->where('status', 'pending')
-            ->latest()
-            ->with('items.product', 'items.variant', 'items.attributeValues')
-            ->first();
-
-        if ($order) {
-            app(CartCleanupService::class)->clean($order);
-            $order->refresh()->load('items.product', 'items.variant', 'items.attributeValues');
-            Order::where('user_id', auth()->id())
-                ->where('status', 'pending')
-                ->where('id', '<>', $order->id)
-                ->update(['status' => 'expired']);
-        }
-
-        if ($justSize) {
-            return $order ? $order->items->count() : 0;
-        }
-
-        if (!$order && $createIfNotExists) {
-            $order = $this->createOrder([]);
-        }
-
-        if (!$order) {
-            abort(404, 'سبد خرید پیدا نشد.');
-        }
-
-        return $order;
+        if ($justSize && !auth()->check()) return 0;
+        $cart = app(CartService::class)->current($createIfNotExists);
+        if ($justSize) return $cart ? $cart->items->count() : 0;
+        if (!$cart) abort(404);
+        return $cart;
     }
 }

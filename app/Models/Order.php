@@ -6,6 +6,17 @@ use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
+    protected static function booted(): void
+    {
+        static::addGlobalScope('exclude_migrated_carts', function ($query) {
+            if (\Illuminate\Support\Facades\Schema::hasTable('carts')) {
+                $query->whereNotExists(function ($sub) {
+                    $sub->selectRaw('1')->from('carts')->whereColumn('carts.legacy_order_id', 'orders.id');
+                });
+            }
+        });
+    }
+
     protected $fillable = [
         'user_id',
         'guest_token',

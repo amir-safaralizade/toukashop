@@ -19,7 +19,7 @@ class AccountController extends Controller
         $stats = [
             'orders' => Order::where('user_id', $user->id)->whereNotIn('status', ['pending', 'canceled'])->count(),
             'paid' => Order::where('user_id', $user->id)->whereIn('status', ['paid', 'shipped', 'completed'])->sum('final_price'),
-            'open_cart' => Order::where('user_id', $user->id)->where('status', 'pending')->whereHas('items')->exists(),
+            'open_cart' => \App\Models\Cart::where('active_user_id', $user->id)->whereHas('items')->exists(),
         ];
 
         return view('site.pages.account.index', compact('user', 'orders', 'stats'));

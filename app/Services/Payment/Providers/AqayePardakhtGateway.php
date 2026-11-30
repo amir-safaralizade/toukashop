@@ -162,12 +162,7 @@ class AqayePardakhtGateway implements PaymentGatewayInterface
 
             } catch (\Throwable $e) {
                 if ($attempt >= $maxAttempts) {
-                    // final failure — do not overwrite success
-                    $trx->fill([
-                        'status'    => ($trx->status === 'success') ? 'success' : 'failed',
-                        'verify_ip' => get_client_ip(),
-                    ])->save();
-                    return false;
+                    throw $e;
                 }
                 usleep(200_000); // 200ms backoff
             }

@@ -133,32 +133,8 @@ class AuthController extends Controller
 
     private function mergeGuestCart(User $guest, User $user): void
     {
-        $guestCart = Order::where('user_id', $guest->id)->where('status', 'pending')->latest()->first();
-        if (!$guestCart) return;
-
-        $userCart = Order::where('user_id', $user->id)->where('status', 'pending')->latest()->first();
-        if (!$userCart) {
-            $guestCart->update(['user_id' => $user->id]);
-            return;
-        }
-
-        foreach ($guestCart->items()->with('variant')->get() as $guestItem) {
-            $existing = $userCart->items()->where('product_variant_id', $guestItem->product_variant_id)->first();
-            if (!$existing) {
-                $guestItem->update(['order_id' => $userCart->id]);
-                continue;
-            }
-            $quantity = $existing->quantity + $guestItem->quantity;
-            if ($guestItem->variant) $quantity = min($quantity, $guestItem->variant->stock);
-            $existing->update(['quantity' => $quantity, 'total_price' => $quantity * $existing->unit_price]);
-            $guestItem->delete();
-        }
-
-        $total = $userCart->items()->sum('total_price');
-        $userCart->update(['total_price' => $total, 'final_price' => max(0, $total - $userCart->discount_amount)]);
-        $guestCart->delete();
+        app(\App\Services\CartService::class)->merge($guest, $user);
     }
-
     private function normalizeDigits(?string $value): string
     {
         return str_replace(

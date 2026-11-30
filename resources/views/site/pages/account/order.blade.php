@@ -10,6 +10,10 @@
 
 @section('content')
 <main class="order-page"><div class="container" style="max-width:850px">
+    @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
+    @if($order->payment_method === 'online' && in_array($order->status, ['pending', 'ready_to_pay'], true) && !$order->transactions->contains('status', 'success'))
+        <a class="btn btn-primary" href="{{ route('payment.redirect', [$order, config('payment.active_provider')]) }}">ادامه پرداخت همین سفارش</a>
+    @endif
     @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
     @if($order->payment_method === 'card' && in_array($order->status, ['ready_to_pay', 'need_admin_approval']))
         <section class="transfer-notice" role="note" aria-labelledby="transfer-title" dir="rtl">
@@ -28,10 +32,15 @@
     <section class="order-panel order-top"><div><h1>سفارش #{{ $order->id }}</h1><small class="text-muted">{{ jdate($order->created_at)->format('Y/m/d H:i') }}</small></div><span class="order-badge">{{ $order->status_fa }}</span></section>
     <section class="order-panel">
         @foreach($order->items as $item)
-            @php($image = $item->product?->mediaFiles?->firstWhere('group', 'main_image'))
+            @php
+                    $details = $item->receiptDetails();
+                    $name = $details['name'];
+                    $image = empty($details['image_path']) ? asset('images/default-product.jpg')
+                        : rtrim(config('services.manage_panel'), '/') . '/' . ltrim($details['image_path'], '/');
+                @endphp
             <article class="order-product">
-                @if($item->product)<a href="{{ route('products.show', $item->product->slug) }}"><img src="{{ $image?->full_url ?? asset('images/default-product.jpg') }}" alt="{{ $item->product->name }}"></a>@else<img src="{{ asset('images/default-product.jpg') }}" alt="محصول حذف‌شده">@endif
-                <div><h2>@if($item->product)<a class="text-reset text-decoration-none" href="{{ route('products.show', $item->product->slug) }}">{{ $item->product->name }}</a>@else محصول حذف‌شده @endif</h2><div class="order-attrs">تعداد: {{ $item->quantity }} @foreach($item->attributeValues as $value) · {{ $value->attribute->title ?? $value->attribute->name }}: {{ $value->display_value }} @endforeach</div></div>
+                @if($item->product)<a href="{{ route('products.show', $item->product->slug) }}"><img src="{{ $image }}" alt="{{ $name }}"></a>@else<img src="{{ $image }}" alt="{{ $name }}">@endif
+                <div><h2>@if($item->product)<a class="text-reset text-decoration-none" href="{{ route('products.show', $item->product->slug) }}">{{ $name }}</a>@else {{ $name }} @endif</h2><div class="order-attrs">تعداد: {{ $item->quantity }} @foreach($details['attributes'] as $value) · {{ $value['label'] }}: {{ $value['value'] }} @endforeach</div></div>
                 <strong>{{ number_format($item->total_price) }} تومان</strong>
             </article>
         @endforeach

@@ -26,11 +26,17 @@
             <h2>جزئیات سفارش <span class="receipt-pill">{{ $order->status_fa }}</span></h2>
             <div class="receipt-line"><span>کد سفارش</span><strong>{{ $order->tracking_code ?: $order->id }}</strong></div>
             @foreach($order->items as $item)
+                @php
+                    $details = $item->receiptDetails();
+                    $name = $details['name'];
+                    $image = empty($details['image_path']) ? asset('images/default-product.jpg')
+                        : rtrim(config('services.manage_panel'), '/') . '/' . ltrim($details['image_path'], '/');
+                @endphp
                 <div class="receipt-product">
-                    <img src="{{ $item->product?->firstMedia('main_image')?->full_url ?? asset('images/default-product.jpg') }}" alt="{{ $item->product?->name ?? 'محصول' }}">
+                    <img src="{{ $image }}" alt="{{ $name }}">
                     <div class="receipt-product-info">
-                        @if($item->product)<a href="{{ route('products.show', $item->product->slug) }}">{{ $item->product->name }}</a>@else<strong>محصول حذف‌شده</strong>@endif
-                        <div class="receipt-muted">تعداد: {{ $item->quantity }} @foreach($item->attributeValues as $value) · {{ $value->attribute?->title ?? 'ویژگی' }}: {{ $value->display_value }} @endforeach</div>
+                        @if($item->product)<a href="{{ route('products.show', $item->product->slug) }}">{{ $name }}</a>@else<strong>{{ $name }}</strong>@endif
+                        <div class="receipt-muted">تعداد: {{ $item->quantity }} @foreach($details['attributes'] as $value) · {{ $value['label'] }}: {{ $value['value'] }} @endforeach</div>
                     </div><strong>{{ number_format($item->total_price) }} تومان</strong>
                 </div>
             @endforeach

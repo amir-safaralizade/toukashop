@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Transaction;
 use App\Services\OrderService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use App\Services\Payment\PaymentService;
 use App\Services\Payment\DTOs\PaymentRequestDTO;
@@ -68,72 +69,96 @@ class CheckoutController extends Controller
 
     public function redirectToGateway($order_id, $provider, PaymentService $paymentService)
     {
-        $order = Order::where('id', $order_id)
-            ->where('user_id', auth()->id())
-            ->where('status', 'ready_to_pay')
-            ->firstOrFail();
-
-        $our_token = gen_transaction_id();
-
-        $dto = new PaymentRequestDTO(
-            orderId: $order->id,
-            amount: $order->final_price,
-            callbackUrl: route('payment.callback', $our_token),
-            description: 'پرداخت سفارش #' . $order->id,
-            our_token: $our_token,
-            provider: $provider // ✅ مستقیم از route گرفته شده
-        );
+        abort_unless(auth()->check(), 403);
+        abort_unless($provider === config('payment.active_provider'), 404);
+        $order = Order::whereKey($order_id)->where('user_id', auth()->id())
+            ->where('payment_method', 'online')->firstOrFail();
 
         try {
-            $paymentUrl = $paymentService->pay($dto);
-            return redirect($paymentUrl);
-        } catch (\Throwable $exception) {
-            $this->orderService->releaseReservation($order);
+            $stale = $order->transactions()->where('status', 'pending')->where('gateway', 'zibal')
+                ->where('created_at', '<=', now()->subMinutes(\App\Services\Payment\StalePayment::AGE_MINUTES))
+                ->latest('id')->first();
+            if ($stale) {
+                app(\App\Services\Payment\StalePayment::class)->refresh($stale);
+            }
+            $url = DB::transaction(function () use ($order, $provider, $paymentService) {
+                $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                if ($order->transactions()->where('status', 'success')->exists()) {
+                    return route('account.orders.show', $order);
+                }
+                if ($order->status === 'pending') {
+                    $this->orderService->finalizeOrder($order);
+                } elseif ($order->status !== 'ready_to_pay') {
+                    return route('account.orders.show', $order);
+                }
 
-            return redirect()->route('cart.mycart')
-                ->with('error', 'اتصال به درگاه ناموفق بود؛ موجودی رزروشده آزاد شد.');
+                $pending = $order->transactions()->where('status', 'pending')->latest('id')->first();
+                if ($pending?->redirect_url) {
+                    return $pending->redirect_url;
+                }
+
+                if ($pending?->gateway === 'zibal' && $pending->Authority) {
+                    return 'https://gateway.zibal.ir/start/' . rawurlencode($pending->Authority);
+                }
+
+                $token = gen_transaction_id();
+                $url = $paymentService->pay(new PaymentRequestDTO(
+                    orderId: $order->id,
+                    amount: $order->final_price,
+                    callbackUrl: route('payment.callback', $token),
+                    description: 'پرداخت سفارش #' . $order->id,
+                    our_token: $token,
+                    provider: $provider
+                ));
+                $attempt = $order->transactions()->where('our_token', $token)->firstOrFail();
+                $attempt->redirect_url = $url;
+                $attempt->save();
+
+                return $url;
+            });
+            return redirect($url);
+        } catch (\Exception $exception) {
+            report($exception);
+            $this->orderService->releaseReservation($order);
+            return redirect()->route('account.orders.show', $order)
+                ->with('error', 'شروع پرداخت ممکن نشد. موجودی و وضعیت سفارش را بررسی و دوباره تلاش کنید.');
         }
     }
 
-
     public function paymentCallback(Request $request, $our_token, PaymentService $paymentService)
     {
-        $transaction = Transaction::where('our_token', $our_token)->firstOrfail();
-        try {
-            $dto = new PaymentVerifyDTO(
-                transaction: $transaction,
-                requestData: $request->all()
-            );
-            if ($transaction->status === 'success') {
-                $payable = $transaction->payable;
-                if ($payable instanceof Order) {
-                    app(OrderService::class)->markAsPaid($payable);
-                }
-                return redirect(route('cart.factor-status', encrypt($transaction->id)));
-            }
-            $success = $paymentService->verify($dto);
+        $attempt = Transaction::where('our_token', $our_token)->firstOrFail();
+        $order = $attempt->payable;
+        abort_unless($order instanceof Order && $order->payment_method === 'online', 404);
 
-            if ($success) {
-                $payable = $transaction->payable;
-                if ($payable instanceof Order) {
-                    $order = $payable;
-                    app(OrderService::class)->markAsPaid($order);
-                    return redirect(route('cart.factor-status', encrypt($transaction->id)));
+        try {
+            $settled = DB::transaction(function () use ($order, $attempt, $request, $paymentService) {
+                $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                $attempt = $order->transactions()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+                $verified = $attempt->status === 'success' || $paymentService->verify(
+                    new PaymentVerifyDTO(transaction: $attempt, requestData: $request->all())
+                );
+
+                if (!$verified) {
+                    if ($attempt->refresh()->status === 'failed') {
+                        $this->orderService->releaseReservation($order);
+                    }
+                    return true;
                 }
-            } else {
-                $payable = $transaction->payable;
-                if ($payable instanceof Order) {
-                    app(OrderService::class)->releaseReservation($payable);
-                }
-                return redirect(route('cart.factor-status', encrypt($transaction->id)));
-            }
-        } catch (\Exception $e) {
-            $transaction->refresh();
-            $payable = $transaction->payable;
-            if ($transaction->status !== 'success' && $payable instanceof Order) {
-                app(OrderService::class)->releaseReservation($payable);
-            }
-            return redirect(route('cart.factor-status', encrypt($transaction->id)));
+
+                return app(\App\Services\Payment\OnlineSettlement::class)->settle($order, $attempt);
+            });
+        } catch (\Exception $exception) {
+            report($exception);
+            return redirect()->route('account.orders.show', $order)
+                ->with('error', 'تأیید پرداخت تکمیل نشد. اگر مبلغ کسر شده، پیش از پرداخت مجدد با پشتیبانی تماس بگیرید.');
         }
+
+        if (!$settled) {
+            return redirect()->route('account.orders.show', $order)
+                ->with('error', 'پرداخت شما ثبت شد. سفارش برای بررسی موجودی یا مبلغ به پیگیری پشتیبانی نیاز دارد.');
+        }
+
+        return redirect()->route('cart.factor-status', encrypt($attempt->id));
     }
 }

@@ -11,7 +11,7 @@ class CouponService
     /**
      * اعمال کوپن به سفارش
      */
-    public function applyToOrder(Order $order, string $code): void
+    public function applyToOrder(Order|\App\Models\Cart $order, string $code): void
     {
         $coupon = $this->validateCoupon($code);
         $user = $order->user;
@@ -27,6 +27,10 @@ class CouponService
         $order->final_price = max($order->total_price - $discount, 0);
         $order->save();
 
+        if ($order instanceof \App\Models\Cart) {
+            $order->update(['coupon_id' => $coupon->id]);
+            return;
+        }
         $user->coupons()->attach($coupon->id, [
             'order_id' => $order->id,
             'used_at' => now(),

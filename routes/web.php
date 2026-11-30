@@ -47,7 +47,7 @@ Route::middleware(IdentifyAnonymousClient::class)->group(function () {
         Route::get('/testtt', 'tests');
     });
 
-    Route::prefix('cart')->controller(CartController::class)->name('cart.')->group(function () {
+    Route::middleware(\App\Http\Middleware\LockCart::class)->prefix('cart')->controller(CartController::class)->name('cart.')->group(function () {
 
         Route::get('mycart', 'mycart')->name('mycart');
         Route::delete('/item/{item}/delete', 'deleteFromCart')->name('deleteFromCart');

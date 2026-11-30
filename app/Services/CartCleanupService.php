@@ -2,16 +2,16 @@
 
 namespace App\Services;
 
-use App\Models\Order;
+use App\Models\Cart;
 use Illuminate\Support\Facades\DB;
 
 class CartCleanupService
 {
-    public function clean(Order $cart): int
+    public function clean(Cart $cart): int
     {
         return DB::transaction(function () use ($cart) {
-            $lockedCart = Order::whereKey($cart->id)->lockForUpdate()->firstOrFail();
-            if ($lockedCart->status !== 'pending') return 0;
+            $lockedCart = Cart::whereKey($cart->id)->lockForUpdate()->firstOrFail();
+            if ($lockedCart->status !== 'active') return 0;
 
             $unavailable = $lockedCart->items()
                 ->whereDoesntHave('product', fn ($query) => $query->where('status', true))
