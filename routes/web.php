@@ -57,7 +57,7 @@ Route::middleware(IdentifyAnonymousClient::class)->group(function () {
         Route::post('/update-quantity/{item}', 'updateQuantity')->name('updateQuantity');
         Route::post('/api/add', 'addToCartAjax')->name('addToCartAjax');
         Route::get('/item-count', 'getItemCount')->name('itemCount');
-        Route::get('/factor-status/{transaction}', 'FactorStatus')->name('factor-status');
+        Route::get('/factor-status/{transaction}', 'FactorStatus')->middleware(EnsureCustomerAuthenticated::class)->name('factor-status');
     });
     Route::prefix('posts')->controller(PostController::class)->name('posts.')->group(function () {
         Route::get('/', 'index')->name('index');
@@ -67,7 +67,14 @@ Route::middleware(IdentifyAnonymousClient::class)->group(function () {
 
     Route::controller(CheckoutController::class)->prefix('checkout')->group(function () {
         Route::get('/pay/{order_id}/{provider}', 'redirectToGateway')->name('payment.redirect');
-        Route::any('/payment/callback/{our_token}', 'paymentCallback')->name('payment.callback')->withoutMiddleware([VerifyCsrfToken::class]);
+        // A bank POST may omit SameSite session cookies. Do not replace the
+        // customer's session or anonymous identity while verifying a payment.
+        Route::any('/payment/callback/{our_token}', 'paymentCallback')->name('payment.callback')->withoutMiddleware([
+            VerifyCsrfToken::class,
+            IdentifyAnonymousClient::class,
+            \Illuminate\Session\Middleware\StartSession::class,
+            \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        ]);
     });
 });
 

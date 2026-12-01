@@ -150,13 +150,11 @@ class CheckoutController extends Controller
             });
         } catch (\Exception $exception) {
             report($exception);
-            return redirect()->route('account.orders.show', $order)
-                ->with('error', 'تأیید پرداخت تکمیل نشد. اگر مبلغ کسر شده، پیش از پرداخت مجدد با پشتیبانی تماس بگیرید.');
+            return redirect()->route('cart.factor-status', ['transaction' => encrypt($attempt->id), 'notice' => 'review']);
         }
 
         if (!$settled) {
-            return redirect()->route('account.orders.show', $order)
-                ->with('error', 'پرداخت شما ثبت شد. سفارش برای بررسی موجودی یا مبلغ به پیگیری پشتیبانی نیاز دارد.');
+            return redirect()->route('cart.factor-status', ['transaction' => encrypt($attempt->id), 'notice' => 'review']);
         }
 
         return redirect()->route('cart.factor-status', encrypt($attempt->id));

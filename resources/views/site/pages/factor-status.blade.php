@@ -17,6 +17,9 @@
     $description = $success ? 'جزئیات پرداخت و وضعیت فعلی سفارش را در این صفحه می‌بینید.' : ($pending ? ($manual ? 'پس از واریز، رسید پرداخت را با کد سفارش برای پشتیبانی ارسال کنید. مدیر پس از بررسی، پرداخت را تأیید می‌کند.' : 'هنوز تأیید نهایی پرداخت دریافت نشده است. وضعیت سفارش را از حساب کاربری دنبال کنید.') : 'برای این تراکنش پرداخت موفقی ثبت نشده است. وضعیت سفارش را در حساب کاربری بررسی کنید.');
 @endphp
 <main class="receipt-page" dir="rtl"><div class="container"><div class="receipt-wrap">
+    @if(request('notice') === 'review')
+        <div class="alert alert-warning" role="alert">وضعیت پرداخت نیاز به بررسی دارد. اگر مبلغ کسر شده است، دوباره پرداخت نکنید و با پشتیبانی تماس بگیرید.</div>
+    @endif
     <section class="receipt-hero" aria-live="polite">
         <div class="receipt-icon {{ $success ? 'success' : ($pending ? '' : 'failed') }}"><i class="bi {{ $success ? 'bi-check2-circle' : ($pending ? 'bi-clock-history' : 'bi-x-circle') }}"></i></div>
         <div><h1>{{ $title }}</h1><p>{{ $description }}</p></div>
