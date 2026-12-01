@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('password_reset_codes', function (Blueprint $table) {
             $table->id();
-            $table->string('phone')->index();
+            $table->string('phone', 191)->index();
             $table->string('code', 6);
             $table->timestamp('expires_at');
             $table->boolean('used')->default(false);

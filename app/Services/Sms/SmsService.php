@@ -48,18 +48,6 @@ class SmsService
             $result = $this->sendTemplate($to, SmsTemplate::tryFrom($templateOrText) ?? SmsTemplate::RESET_PASSWORD, $params);
         }
 
-        activity()
-            ->withProperties([
-                'phone' => $to,
-                'template' => $templateOrText instanceof SmsTemplate ? $templateOrText->value : null,
-                'message' => is_string($templateOrText) ? $templateOrText : null,
-                'params' => $params,
-                'ip_address' => get_client_ip(),
-                'user_agent' => get_user_agent(),
-                'success' => $result,
-                'provider' => get_class($this->provider),
-            ])
-            ->log('SMS sent');
 
         return $result;
     }

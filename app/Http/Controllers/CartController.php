@@ -34,8 +34,8 @@ class CartController extends Controller
     {
         $baseCost = (int) site_setting('shipping-cost', 0);
         $unitCost = (int) site_setting('shipping-unit-cost', 10000);
-        $order->loadMissing('items.product');
-        $units = $order->items->sum(fn ($item) => ($item->product?->transportation_unit ?? 0) * $item->quantity);
+        $order->loadMissing('items.product', 'items.variant');
+        $units = $order->items->sum(fn ($item) => ($item->variant?->effective_transportation_unit ?? $item->product?->transportation_unit ?? 0) * $item->quantity);
 
         return (int) ($baseCost + $units * $unitCost);
     }
@@ -73,7 +73,10 @@ class CartController extends Controller
                 'attributes.*' => 'nullable|integer|exists:attribute_values,id',
             ]);
 
-            $product = Product::findOrFail($request->product_id);
+            $product = Product::where('status', true)->find($request->product_id);
+            if (! $product) {
+                return response()->json(['success' => false, 'message' => 'این محصول در حال حاضر قابل خرید نیست.', 'type' => 'product_unavailable'], 422);
+            }
             $order = $this->orderService->getCurrentCart(true);
             $quantity = $request->input('quantity', 1);
 
@@ -170,6 +173,7 @@ class CartController extends Controller
             // ========== SAVE TO CART ==========
             if ($existingItem) {
                 $existingItem->quantity = $totalQuantity;
+                $existingItem->unit_price = $variant->price ?? $product->price;
                 $existingItem->total_price = $totalQuantity * $existingItem->unit_price;
                 $existingItem->save();
             } else {
@@ -355,6 +359,9 @@ class CartController extends Controller
         }
 
         $variant = $item->variant;
+        if (! $variant || ! $variant->is_active || ! $variant->product?->status) {
+            return response()->json(['success' => false, 'message' => 'این محصول در حال حاضر قابل خرید نیست.'], 422);
+        }
         if (!$variant || $variant->stock < $validated['quantity']) {
             return response()->json([
                 'success' => false,
@@ -364,6 +371,7 @@ class CartController extends Controller
         }
 
         $item->quantity = $validated['quantity'];
+        $item->unit_price = $variant->price ?? $variant->product->price;
         $item->total_price = $item->quantity * $item->unit_price;
         $item->save();
 
@@ -380,9 +388,7 @@ class CartController extends Controller
 
     private function recalculateOrderTotals(Cart $order): void
     {
-        $order->total_price = $order->items()->sum('total_price');
-        $order->final_price = $order->total_price - $order->discount_amount;
-        $order->save();
+        app(CartService::class)->refreshPrices($order);
     }
 
     public function deleteFromCart(Request $request, CartItem $item)

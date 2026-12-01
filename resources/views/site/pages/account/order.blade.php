@@ -51,7 +51,7 @@
         <h2 class="h6 fw-bold mb-3">سوابق پرداخت</h2>
         @forelse($order->transactions->sortByDesc('id') as $payment)
             <div class="d-flex flex-wrap justify-content-between align-items-center py-3 border-bottom" style="gap:12px">
-                <div><strong>{{ $payment->gateway === 'manual' ? 'کارت‌به‌کارت' : 'پرداخت اینترنتی' }}</strong><div class="order-attrs mt-1">{{ jdate($payment->created_at)->format('Y/m/d H:i') }} · {{ $payment->status === 'success' ? 'تأییدشده' : ($payment->status === 'pending' ? 'در انتظار تأیید' : 'ناموفق') }}</div></div>
+                <div><strong>{{ match($payment->gateway) { 'cod' => 'پرداخت در محل', 'manual' => 'کارت‌به‌کارت', default => 'پرداخت اینترنتی' } }}</strong><div class="order-attrs mt-1">{{ jdate($payment->created_at)->format('Y/m/d H:i') }} · {{ $payment->status === 'success' ? 'تأییدشده' : ($payment->status === 'pending' ? 'در انتظار تأیید' : 'ناموفق') }}</div></div>
                 <strong>{{ number_format($payment->amount) }} تومان</strong>
                 <a class="btn btn-sm btn-outline-dark rounded-pill" href="{{ route('cart.factor-status', encrypt($payment->id)) }}">مشاهده رسید</a>
             </div>

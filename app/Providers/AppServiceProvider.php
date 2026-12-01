@@ -5,11 +5,7 @@ namespace App\Providers;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Event;
 use App\Listeners\LogSuccessfulLogin;
-use App\Listeners\LogSuccessfulLogout;
-use App\Listeners\LogFailedLogin;
 use Illuminate\Auth\Events\Login;
-use Illuminate\Auth\Events\Logout;
-use Illuminate\Auth\Events\Failed;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsProviderInterface;
 use App\Services\Sms\Providers\FallbackSmsProvider;
@@ -62,8 +58,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(Login::class, [LogSuccessfulLogin::class, 'handle']);
-        Event::listen(Logout::class, [LogSuccessfulLogout::class, 'handle']);
-        Event::listen(Failed::class, [LogFailedLogin::class, 'handle']);
 
         View::composer('*', function ($view) {
             $cartCount = (new OrderService())->getCurrentCart(false, true);

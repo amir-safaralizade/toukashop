@@ -40,13 +40,6 @@ class PasswordResetService
 
         sms()->send($phone, 'reset_password_code', ['code' => $code]);
 
-        activity()
-            ->withProperties([
-                'phone'      => $phone,
-                'ip_address' => get_client_ip(),
-                'user_agent' => get_user_agent(),
-            ])
-            ->log('ارسال کد بازیابی رمز عبور');
 
         RateLimiter::hit($this->throttleKey($phone), 600);
     }
@@ -66,14 +59,6 @@ class PasswordResetService
             ->first();
 
         if (!$resetCode) {
-            activity()
-                ->withProperties([
-                    'phone' => $phone,
-                    'code'  => $code,
-                    'ip_address' => get_client_ip(),
-                    'user_agent' => get_user_agent(),
-                ])
-                ->log('تلاش ناموفق برای تأیید کد بازیابی');
 
             throw new \Exception('کد واردشده نامعتبر یا منقضی شده است.');
         }
@@ -82,13 +67,6 @@ class PasswordResetService
 
         $this->session->storePhone($phone);
 
-        activity()
-            ->withProperties([
-                'phone' => $phone,
-                'ip_address' => get_client_ip(),
-                'user_agent' => get_user_agent(),
-            ])
-            ->log('تأیید موفق کد بازیابی رمز عبور');
     }
 
     /**
@@ -99,13 +77,6 @@ class PasswordResetService
         $admin = Admin::where('phone', $phone)->first();
 
         if (!$admin) {
-            activity()
-                ->withProperties([
-                    'phone' => $phone,
-                    'ip_address' => get_client_ip(),
-                    'user_agent' => get_user_agent(),
-                ])
-                ->log('تلاش ناموفق برای تغییر رمز عبور: کاربر یافت نشد');
 
             throw new \Exception('کاربر یافت نشد.');
         }
@@ -117,14 +88,6 @@ class PasswordResetService
         PasswordResetCode::where('phone', $phone)->delete();
         $this->session->forgetAll();
 
-        activity()
-            ->causedBy($admin)
-            ->withProperties([
-                'phone' => $phone,
-                'ip_address' => get_client_ip(),
-                'user_agent' => get_user_agent(),
-            ])
-            ->log('تغییر موفق رمز عبور');
     }
 
     /**

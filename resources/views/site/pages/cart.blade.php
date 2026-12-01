@@ -724,7 +724,7 @@
                                     @if ($is_online_pay_active)
                                         <div class="payment-option">
                                             <input type="radio" id="payment-online" name="payment_method"
-                                                value="online" class="payment-radio" checked>
+                                                value="online" class="payment-radio" @checked(old('payment_method', 'online') === 'online')>
                                             <label for="payment-online" class="payment-label">
                                                 <div class="payment-icon"><i class="bi bi-credit-card-2-front"></i></div>
                                                 <div class="payment-info">
@@ -749,7 +749,7 @@
 
                                     <div class="payment-option">
                                         <input type="radio" id="payment-card" name="payment_method" value="card"
-                                            class="payment-radio">
+                                            class="payment-radio" @checked(old('payment_method') === 'card')>
                                         <label for="payment-card" class="payment-label">
                                             <div class="payment-icon"><i class="bi bi-wallet2"></i></div>
                                             <div class="payment-info">
@@ -758,6 +758,16 @@
                                             </div>
                                         </label>
                                     </div>
+                                <div class="payment-option">
+                                    <input type="radio" id="payment-cod" name="payment_method" value="cod" class="payment-radio" @checked(old('payment_method') === 'cod')>
+                                    <label for="payment-cod" class="payment-label">
+                                        <div class="payment-icon"><i class="bi bi-cash-coin"></i></div>
+                                        <div class="payment-info">
+                                            <div class="payment-title">پرداخت در محل</div>
+                                            <div class="payment-desc">پرداخت مبلغ کامل سفارش هنگام تحویل</div>
+                                        </div>
+                                    </label>
+                                </div>
                                 </div>
                                 @error('payment_method')
                                     <span class="text-danger small">{{ $message }}</span>

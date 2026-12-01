@@ -13,8 +13,8 @@ return new class extends Migration
     {
         Schema::create('settings', function (Blueprint $table) {
             $table->id();
-            $table->string('group')->default('general');
-            $table->string('key');
+            $table->string('group', 120)->default('general');
+            $table->string('key', 120);
             $table->text('value')->nullable();
             $table->timestamps();
 

@@ -8,21 +8,21 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('carts', function (Blueprint $t) {
+        if (!Schema::hasTable('carts')) Schema::create('carts', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('user_id')->nullable()->index();
             // Only active carts occupy this unique key; history is retained.
             $t->unsignedBigInteger('active_user_id')->nullable()->unique();
             $t->unsignedBigInteger('legacy_order_id')->nullable()->unique();
             $t->unsignedBigInteger('checked_out_order_id')->nullable()->unique();
-            $t->string('status')->default('active')->index();
+            $t->string('status', 191)->default('active')->index();
             foreach (['total_price', 'discount_amount', 'final_price', 'shipping_cost'] as $field) {
                 $t->decimal($field, 18, 2)->default(0);
             }
             $t->unsignedBigInteger('coupon_id')->nullable();
             $t->timestamps();
         });
-        Schema::create('cart_items', function (Blueprint $t) {
+        if (!Schema::hasTable('cart_items')) Schema::create('cart_items', function (Blueprint $t) {
             $t->id();
             $t->foreignId('cart_id')->constrained()->cascadeOnDelete();
             $t->unsignedBigInteger('legacy_order_item_id')->nullable()->unique();
@@ -33,7 +33,7 @@ return new class extends Migration
             $t->decimal('total_price', 18, 2);
             $t->timestamps();
         });
-        Schema::create('cart_item_attribute_values', function (Blueprint $t) {
+        if (!Schema::hasTable('cart_item_attribute_values')) Schema::create('cart_item_attribute_values', function (Blueprint $t) {
             $t->foreignId('cart_item_id')->constrained()->cascadeOnDelete();
             $t->unsignedBigInteger('attribute_value_id');
             $t->unsignedBigInteger('attribute_id');

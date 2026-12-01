@@ -10,6 +10,7 @@ class ProductVariant extends Model
         'product_id',
         'stock',
         'price',
+        'transportation_unit',
         'sku',
         'is_active',
     ];
@@ -17,8 +18,14 @@ class ProductVariant extends Model
     protected $casts = [
         'stock' => 'integer',
         'price' => 'decimal:2',
+        'transportation_unit' => 'decimal:2',
         'is_active' => 'boolean',
     ];
+
+    public function getEffectiveTransportationUnitAttribute(): float
+    {
+        return (float) ($this->transportation_unit ?? $this->product?->transportation_unit ?? 0);
+    }
 
     public function product()
     {

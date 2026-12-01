@@ -30,6 +30,7 @@ trait BuildsCartSchema
             $t->integer('price')->default(100);
             $t->timestamps();
         });
+        (require database_path('migrations/2026_12_01_040000_add_variant_transportation_unit.php'))->up();
         Schema::create('orders', function (Blueprint $t) {
             $t->id();
             $t->integer('user_id')->nullable();

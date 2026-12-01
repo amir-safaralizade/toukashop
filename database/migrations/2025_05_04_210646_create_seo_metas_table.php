@@ -14,9 +14,9 @@ return new class extends Migration
         Schema::create('seo_metas', function (Blueprint $table) {
             $table->id();
 
-            $table->morphs('seoable'); // seoable_id + seoable_type
+            $table->unsignedBigInteger('seoable_id'); $table->string('seoable_type', 120); $table->index(['seoable_type', 'seoable_id']); // seoable_id + seoable_type
 
-            $table->string('key');
+            $table->string('key', 120);
             $table->text('value')->nullable();
 
             $table->timestamps();

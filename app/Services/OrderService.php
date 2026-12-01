@@ -17,6 +17,20 @@ use App\Services\CouponService;
 
 class OrderService
 {
+    private function purchasableVariant(int $id): ProductVariant
+    {
+        $variant = ProductVariant::whereKey($id)->where('is_active', true)->lockForUpdate()->first();
+        $product = $variant ? Product::whereKey($variant->product_id)->where('status', true)->lockForUpdate()->first() : null;
+        if (! $variant || ! $product) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'cart' => 'یکی از محصولات سبد خرید دیگر قابل خرید نیست. لطفاً سبد خرید را دوباره بررسی کنید.',
+            ]);
+        }
+        $variant->setRelation('product', $product);
+
+        return $variant;
+    }
+
     public function createOrder(array $cartItems, ?string $shippingAddress = null): Order
     {
         return DB::transaction(function () use ($cartItems, $shippingAddress) {
@@ -29,7 +43,7 @@ class OrderService
             }
 
             foreach ($requestedByVariant as $variantId => $requestedQuantity) {
-                $variant = ProductVariant::whereKey($variantId)->where('is_active', true)->firstOrFail();
+                $variant = $this->purchasableVariant($variantId);
                 if ($variant->stock < $requestedQuantity) {
                     throw new \Exception("موجودی واریانت {$variant->id} کافی نیست.");
                 }
@@ -42,7 +56,7 @@ class OrderService
             $order->tracking_code = $this->gen_tracking_code();
 
             foreach ($cartItems as $item) {
-                $variant = ProductVariant::whereKey($item['product_variant_id'])->where('is_active', true)->firstOrFail();
+                $variant = $this->purchasableVariant((int) $item['product_variant_id']);
                 $product = $variant->product;
                 $quantity = $item['quantity'];
                 $unitPrice = $variant->price ?? $product->price;
@@ -56,7 +70,7 @@ class OrderService
             $order->save();
 
             foreach ($cartItems as $item) {
-                $variant = ProductVariant::whereKey($item['product_variant_id'])->where('is_active', true)->firstOrFail();
+                $variant = $this->purchasableVariant((int) $item['product_variant_id']);
                 $product = $variant->product;
                 $quantity = $item['quantity'];
                 $unitPrice = $variant->price ?? $product->price;
@@ -108,10 +122,7 @@ class OrderService
 
             $productsToUpdate = [];
             foreach ($order->items->sortBy('product_variant_id') as $item) {
-                $variant = ProductVariant::whereKey($item->product_variant_id)
-                    ->where('is_active', true)
-                    ->lockForUpdate()
-                    ->firstOrFail();
+                $variant = $this->purchasableVariant((int) $item->product_variant_id);
                 if ($variant->stock < $item->quantity) {
                     throw new \Exception("موجودی واریانت {$variant->id} کافی نیست.");
                 }

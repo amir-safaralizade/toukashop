@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasColumn('orders', 'shipping_cost')) return;
         Schema::table('orders', function (Blueprint $table) {
             $table->unsignedInteger('shipping_cost')->default(0);
         });

@@ -11,11 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('verification_codes')) return;
         Schema::create('verification_codes', function (Blueprint $table) {
             $table->id();
-            $table->string('phone')->index();
+            $table->string('phone', 120)->index();
             $table->string('code');
-            $table->string('channel')->default('sms');
+            $table->string('channel', 120)->default('sms');
             $table->boolean('verified')->default(false);
             $table->integer('attempts')->default(0);
             $table->timestamp('expires_at');

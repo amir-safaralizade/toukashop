@@ -40,6 +40,58 @@ class CardCheckoutTest extends TestCase
         ]);
     }
 
+    public function test_checkout_uses_variant_price_and_shipping_units(): void
+    {
+        DB::table('products')->update(['price' => 100, 'transportation_unit' => 1]);
+        DB::table('product_variants')->update(['price' => 175, 'transportation_unit' => 3]);
+        $this->checkout()->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('order_items', ['unit_price' => 175, 'total_price' => 350]);
+        $this->assertDatabaseHas('shipments', ['shipping_cost' => 60000]);
+        $this->assertEquals(60350, Order::findOrFail(1)->final_price);
+    }
+
+    public function test_zero_shipping_override_does_not_fall_back_to_product_units(): void
+    {
+        DB::table('products')->update(['transportation_unit' => 5]);
+        DB::table('product_variants')->update(['transportation_unit' => 0]);
+        $this->checkout()->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('shipments', ['shipping_cost' => 0]);
+    }
+
+    public function test_checkout_uses_current_price_after_cart_was_opened(): void
+    {
+        DB::table('product_variants')->update(['price' => 175]);
+        $this->checkout()->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('order_items', ['unit_price' => 175, 'total_price' => 350]);
+        $this->assertEquals(350, Order::findOrFail(1)->total_price);
+    }
+
+    public function test_disabled_product_rejects_checkout_without_reserving_stock(): void
+    {
+        DB::table('products')->update(['status' => false]);
+        $this->checkout()->assertSessionHasErrors('cart');
+        $this->assertSame(0, Order::count());
+        $this->assertSame(0, DB::table('transactions')->count());
+        $this->assertDatabaseHas('product_variants', ['stock' => 10]);
+        $this->assertDatabaseHas('carts', ['id' => 1, 'status' => 'active']);
+    }
+
+    public function test_finalization_rechecks_product_after_order_creation(): void
+    {
+        $service = app(\App\Services\OrderService::class);
+        $order = $service->createOrder([['product_variant_id' => 1, 'quantity' => 2]]);
+        $order->shipment()->create(['shipping_cost' => 0]);
+        DB::table('products')->update(['status' => false]);
+        try {
+            $service->finalizeOrder($order);
+            $this->fail('Disabled product must reject finalization.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('cart', $exception->errors());
+            $this->assertSame('pending', $order->fresh()->status);
+            $this->assertDatabaseHas('product_variants', ['stock' => 10]);
+        }
+    }
+
     public function test_card_order_and_payment_are_saved_before_redirecting_to_customer_order(): void
     {
         $this->checkout()->assertRedirect(route('account.orders.show', 1))->assertSessionHasNoErrors();

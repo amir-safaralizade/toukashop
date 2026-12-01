@@ -14,7 +14,7 @@ return new class extends Migration {
             $table->id();
 
             // ارتباط با مدل هدف (پست، محصول، ...)
-            $table->morphs('commentable'); // commentable_id + commentable_type
+            $table->unsignedBigInteger('commentable_id'); $table->string('commentable_type', 120); $table->index(['commentable_type', 'commentable_id']); // commentable_id + commentable_type
 
             // نویسنده کامنت (کاربر، ادمین، مهمان و ...)
             $table->unsignedBigInteger('author_id')->nullable();

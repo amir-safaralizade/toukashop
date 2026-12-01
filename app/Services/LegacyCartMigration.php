@@ -58,9 +58,6 @@ class LegacyCartMigration
                 return 'linked_'.$name;
             }
         }
-        if (isset($this->columns()['activity_log']) && DB::table('activity_log')->where('subject_id', $order->id)->where('subject_type', (new \App\Models\Order)->getMorphClass())->exists()) {
-            return 'order_activity';
-        }
         // Reservation in this application is the ready_to_pay/approval state and stock decrement.
         // Unknown reservation columns/tables require manual review, never an inferred stock release.
         foreach ((array) $order as $field => $value) {

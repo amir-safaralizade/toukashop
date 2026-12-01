@@ -5,8 +5,6 @@ namespace App\Models;
 use App\Traits\HasMediaFiles;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Visit\Traits\Visitable;
-use Spatie\Activitylog\Traits\LogsActivity;
-use Spatie\Activitylog\LogOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -14,26 +12,11 @@ class Post extends Model
 {
     public const DEFAULT_AUTHOR = 'دکتر سید عبدالعلی هاشمی نصب';
 
-    use HasMediaFiles, Visitable, LogsActivity;
+    use HasMediaFiles, Visitable;
 
     protected $fillable = ['author_name', 'title', 'content', 'slug', 'user_id', 'category_id'];
 
     // تنظیمات لاگ‌گیری
-    public function getActivitylogOptions(): LogOptions
-    {
-        return LogOptions::defaults()
-            ->logOnly(['title', 'content']) // فقط این ویژگی‌ها ثبت شوند
-            ->logOnlyDirty() // فقط تغییرات ثبت شوند
-            ->dontSubmitEmptyLogs() // لاگ خالی ثبت نشود
-            ->setDescriptionForEvent(function (string $eventName) {
-                return match ($eventName) {
-                    'created' => "پست جدید ایجاد شد",
-                    'updated' => "پست به‌روزرسانی شد",
-                    'deleted' => "پست حذف شد",
-                    default => "فعالیت روی پست: {$eventName}",
-                };
-            });
-    }
 
     protected static function booted(): void
     {

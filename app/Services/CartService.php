@@ -21,10 +21,32 @@ class CartService
             }
             if ($cart) {
                 app(CartCleanupService::class)->clean($cart);
+                $this->refreshPrices($cart);
                 $cart->refresh()->load('items.product', 'items.variant', 'items.attributeValues');
             }
 
             return $cart;
+        });
+    }
+
+    public function refreshPrices(Cart $cart): void
+    {
+        DB::transaction(function () use ($cart) {
+            $locked = Cart::whereKey($cart->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'active') {
+                return;
+            }
+            foreach ($locked->items()->with('variant', 'product')->get() as $item) {
+                if (! $item->variant || ! $item->product) {
+                    continue;
+                }
+                $price = $item->variant->price ?? $item->product->price;
+                $item->update(['unit_price' => $price, 'total_price' => $price * $item->quantity]);
+            }
+            $total = $locked->items()->sum('total_price');
+            $discount = min(max(0, $locked->discount_amount), $total);
+            $locked->update(['total_price' => $total, 'discount_amount' => $discount, 'final_price' => $total - $discount]);
+            $cart->refresh();
         });
     }
 

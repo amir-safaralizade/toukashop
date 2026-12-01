@@ -7,10 +7,10 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        Schema::table('order_items', function (Blueprint $table) {
+        if (!Schema::hasColumn('order_items', 'receipt_snapshot')) Schema::table('order_items', function (Blueprint $table) {
             $table->json('receipt_snapshot')->nullable();
         });
-        Schema::table('transactions', function (Blueprint $table) {
+        if (!Schema::hasColumn('transactions', 'redirect_url')) Schema::table('transactions', function (Blueprint $table) {
             $table->text('redirect_url')->nullable();
         });
     }

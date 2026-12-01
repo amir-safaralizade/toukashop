@@ -67,6 +67,9 @@ class Order extends Model
 
     public function getStatusFaAttribute()
     {
+        if ($this->payment_method === 'cod' && $this->status === 'ready_to_pay') {
+            return 'آماده ارسال؛ پرداخت هنگام تحویل';
+        }
         return self::STATUSES[$this->status] ?? 'نامشخص';
     }
 

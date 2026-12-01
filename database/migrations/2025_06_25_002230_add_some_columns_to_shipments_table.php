@@ -10,18 +10,22 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        Schema::table('shipments', function (Blueprint $table) {
-            $table->bigInteger('postal_code')->unsigned()->nullable()->after('tracking_number');
-            $table->string('shipping_province_id')->nullable()->after('postal_code')->references('id')->on('provinces');
-            $table->string('shipping_city_id')->nullable()->after('shipping_province_id')->references('id')->on('cities');
-            $table->string('shipping_address', 1000)->nullable()->after('shipping_city_id');
-            $table->string('shipping_cost')->nullable()->after('shipping_address');
-
-            $table->dropForeign(['order_id']);
-            $table->bigInteger('order_id')->unsigned()->change();
-            $table->foreign('order_id')->references('id')->on('orders')->onDelete('cascade');
-            $table->unique('order_id');
-        });
+        $definitions = [
+            'postal_code' => fn ($t) => $t->string('postal_code', 20)->nullable(),
+            'shipping_province_id' => fn ($t) => $t->unsignedBigInteger('shipping_province_id')->nullable(),
+            'shipping_city_id' => fn ($t) => $t->unsignedBigInteger('shipping_city_id')->nullable(),
+            'shipping_address' => fn ($t) => $t->string('shipping_address', 1000)->nullable(),
+            'shipping_cost' => fn ($t) => $t->decimal('shipping_cost', 18, 2)->nullable(),
+        ];
+        foreach ($definitions as $column => $definition) {
+            if (!Schema::hasColumn('shipments', $column)) Schema::table('shipments', $definition);
+        }
+        $hasUniqueOrder = collect(Schema::getIndexes('shipments'))->contains(
+            fn ($index) => $index['unique'] && $index['columns'] === ['order_id']
+        );
+        if (!$hasUniqueOrder) {
+            Schema::table('shipments', fn ($t) => $t->unique('order_id'));
+        }
     }
 
     /**
@@ -29,13 +33,6 @@ return new class extends Migration {
      */
     public function down(): void
     {
-        Schema::table('shipments', function (Blueprint $table) {
-            $table->dropForeign(['shipping_province_id']);
-            $table->dropForeign(['shipping_city_id']);
-            $table->dropColumn(['postal_code', 'shipping_province_id', 'shipping_city_id', 'shipping_address', 'shipping_cost']);
-            $table->dropForeign(['order_id']);
-            $table->dropUnique(['order_id']);
-            $table->bigInteger('order_id')->nullable()->change();
-        });
+        throw new RuntimeException('Shipment reconciliation preserves legacy data; restore a backup to reverse it.');
     }
 };

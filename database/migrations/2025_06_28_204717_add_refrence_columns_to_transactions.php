@@ -10,16 +10,14 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        Schema::table('transactions', function (Blueprint $table) {
-            $table->unsignedBigInteger('our_token')->nullable()->after('ref_id');
-            $table->string('Authority')->nullable()->after('our_token'); // Zarinpal authority code
-            $table->ipAddress('request_ip')->nullable()->after('Authority');
-            $table->ipAddress('verify_ip')->nullable()->after('request_ip');
-            $table->string('card_pan')->nullable()->after('verify_ip');
-            $table->string('card_hash')->nullable()->after('card_pan');
-            $table->string('fee_type')->nullable()->after('card_hash'); // e.g. "merchant"
-            $table->unsignedBigInteger('fee')->nullable()->after('fee_type'); // transaction fee (Toman)
-        });
+        foreach (['our_token', 'Authority', 'request_ip', 'verify_ip', 'card_pan', 'card_hash', 'fee_type'] as $column) {
+            if (!Schema::hasColumn('transactions', $column)) {
+                Schema::table('transactions', fn ($t) => $t->string($column)->nullable());
+            }
+        }
+        if (!Schema::hasColumn('transactions', 'fee')) {
+            Schema::table('transactions', fn ($t) => $t->unsignedBigInteger('fee')->nullable());
+        }
     }
 
     /**

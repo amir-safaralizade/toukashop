@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('coupons', function (Blueprint $table) {
             $table->id();
-            $table->string('code')->unique();
+            $table->string('code', 191)->unique();
             $table->decimal('discount_amount', 12, 2)->nullable(); // مبلغ ثابت
             $table->decimal('discount_percent', 5, 2)->nullable(); // درصدی
             $table->dateTime('expires_at')->nullable();

@@ -11,12 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-            $table->string('fullname')->nullable();
-            $table->string('phone')->nullable();
-            $table->string('notes')->nullable();
-            $table->string('payment_method')->nullable();
-        });
+        foreach (['fullname', 'phone', 'notes', 'payment_method'] as $column) {
+            if (!Schema::hasColumn('orders', $column)) {
+                Schema::table('orders', fn (Blueprint $table) => $table->string($column)->nullable());
+            }
+        }
     }
 
     /**

@@ -1268,6 +1268,14 @@
             function updateAvailabilityStatus() {
                 const attributes = getCurrentAttributes();
                 const variant = findMatchingVariant(attributes);
+                const displayedPrice = document.querySelector('.single-pro-current-price');
+                if (displayedPrice) {
+                    displayedPrice.textContent = Number(variant?.price ?? @json($product->price)).toLocaleString('fa-IR') + ' تومان';
+                    const oldPrice = displayedPrice.parentElement.querySelector('.old-price');
+                    const discountBadge = displayedPrice.parentElement.querySelector('.discount-badge');
+                    if (oldPrice) oldPrice.hidden = true;
+                    if (discountBadge) discountBadge.hidden = true;
+                }
                 const addToCartBtn = document.getElementById('addToCartBtn');
                 const quantityInput = document.getElementById('quantity');
                 const stockInfo = document.getElementById('stockInfo');

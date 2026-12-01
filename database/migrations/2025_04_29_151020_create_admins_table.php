@@ -12,11 +12,11 @@ return new class extends Migration {
     {
         Schema::create('admins', function (Blueprint $table) {
             $table->id();
-            $table->string('phone')->unique();
+            $table->string('phone', 191)->unique();
             $table->string('name');
-            $table->string('username')->unique();
+            $table->string('username', 191)->unique();
             $table->string('password');
-            $table->string('email')->unique()->nullable();
+            $table->string('email', 191)->unique()->nullable();
             $table->boolean('status')->default(false)->index();
             $table->integer('role_id')->unsigned()->nullable();
             $table->timestamp('last_login')->nullable();

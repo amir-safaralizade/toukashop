@@ -22,6 +22,31 @@ class CartStorageTest extends TestCase
         $this->withoutMiddleware(\App\Http\Middleware\IdentifyAnonymousClient::class);
     }
 
+    public function test_catalog_price_changes_refresh_cart_and_quantity_updates(): void
+    {
+        $this->legacyOrder(1, ['status' => 'paid']);
+        $cart = app(CartService::class)->current(true);
+        $item = $cart->items()->create(['product_id' => 1, 'product_variant_id' => 1, 'quantity' => 2, 'unit_price' => 100, 'total_price' => 200]);
+        DB::table('product_variants')->update(['price' => 150]);
+        $fresh = app(CartService::class)->current();
+        $this->assertEquals(300, $fresh->final_price);
+        $this->assertEquals(150, $item->fresh()->unit_price);
+        DB::table('product_variants')->update(['price' => 175]);
+        $this->postJson(route('cart.updateQuantity', $item), ['quantity' => 3])
+            ->assertOk()->assertJsonPath('total_price', 525);
+        $this->assertEquals(100, DB::table('order_items')->value('unit_price'));
+    }
+
+    public function test_disabled_product_cannot_be_added_or_increased(): void
+    {
+        $cart = app(CartService::class)->current(true);
+        $item = $cart->items()->create(['product_id' => 1, 'product_variant_id' => 1, 'quantity' => 2, 'unit_price' => 100, 'total_price' => 200]);
+        DB::table('products')->update(['status' => false]);
+        $this->postJson(route('cart.addToCartAjax'), ['product_id' => 1])->assertStatus(422);
+        $this->postJson(route('cart.updateQuantity', $item), ['quantity' => 3])->assertStatus(422);
+        $this->assertEquals(2, $item->fresh()->quantity);
+    }
+
     public function test_current_cart_is_unique_and_does_not_create_or_expire_orders(): void
     {
         $this->legacyOrder(1, ['payment_method' => 'card']);

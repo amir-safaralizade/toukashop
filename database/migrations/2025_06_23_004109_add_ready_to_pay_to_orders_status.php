@@ -11,11 +11,8 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-            $table->enum('status', ['pending', 'ready_to_pay', 'need_admin_approval', 'paid', 'shipped', 'completed', 'canceled'])
-                ->default('pending')
-                ->change();
-        });
+        // A string preserves legacy states (including expired) and future valid states.
+        Schema::table('orders', fn (Blueprint $table) => $table->string('status')->default('pending')->change());
     }
 
     /**

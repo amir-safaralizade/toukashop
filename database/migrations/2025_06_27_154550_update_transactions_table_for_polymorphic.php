@@ -2,35 +2,33 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration
-{
+return new class extends Migration {
     public function up(): void
     {
-        Schema::table('transactions', function (Blueprint $table) {
-            // حذف کلید خارجی order_id
-            $table->dropForeign(['order_id']);
-            $table->dropColumn('order_id');
-
-            // افزودن فیلدهای polymorphic
-            $table->unsignedBigInteger('payable_id');
-            $table->string('payable_type');
-
-            // افزودن ایندکس جهت سرعت در query
-            $table->index(['payable_type', 'payable_id']);
-        });
+        if (!Schema::hasColumn('transactions', 'payable_id')) {
+            Schema::table('transactions', fn (Blueprint $t) => $t->unsignedBigInteger('payable_id')->nullable());
+        }
+        if (!Schema::hasColumn('transactions', 'payable_type')) {
+            Schema::table('transactions', fn (Blueprint $t) => $t->string('payable_type', 191)->nullable());
+        }
+        // Preserve and copy the original order relationship instead of dropping it.
+        if (Schema::hasColumn('transactions', 'order_id')) {
+            DB::table('transactions')->whereNull('payable_id')->whereNotNull('order_id')->update([
+                'payable_id' => DB::raw('order_id'), 'payable_type' => 'App\\Models\\Order',
+            ]);
+            Schema::table('transactions', fn (Blueprint $t) => $t->unsignedBigInteger('order_id')->nullable()->change());
+        }
+        $columns = ['payable_type', 'payable_id'];
+        if (!collect(Schema::getIndexes('transactions'))->contains(fn ($index) => $index['columns'] === $columns)) {
+            Schema::table('transactions', fn (Blueprint $t) => $t->index($columns));
+        }
     }
 
     public function down(): void
     {
-        Schema::table('transactions', function (Blueprint $table) {
-            // حذف فیلدهای polymorphic
-            $table->dropIndex(['payable_type', 'payable_id']);
-            $table->dropColumn(['payable_id', 'payable_type']);
-
-            // بازگرداندن order_id
-            $table->foreignId('order_id')->constrained()->onDelete('cascade');
-        });
+        throw new RuntimeException('Payment relationships must not be discarded. Restore a backup to reverse this migration.');
     }
 };

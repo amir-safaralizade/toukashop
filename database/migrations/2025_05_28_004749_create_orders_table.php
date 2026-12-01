@@ -14,13 +14,13 @@ return new class extends Migration
         Schema::create('orders', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->string('guest_token')->nullable()->index();
+            $table->string('guest_token', 191)->nullable()->index();
             $table->enum('status', ['pending', 'paid', 'shipped', 'completed', 'canceled'])->default('pending');
             $table->decimal('total_price', 12, 2)->default(0);
             $table->decimal('discount_amount', 12, 2)->default(0);
             $table->decimal('final_price', 12, 2)->default(0);
             $table->string('shipping_address')->nullable();
-            $table->string('tracking_code')->nullable();
+            $table->string('tracking_code', 191)->nullable();
             $table->timestamps();
         });
     }

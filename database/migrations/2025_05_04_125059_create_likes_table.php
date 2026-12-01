@@ -14,11 +14,11 @@ return new class extends Migration
         Schema::create('likes', function (Blueprint $table) {
             $table->id();
 
-            $table->morphs('likeable');
+            $table->unsignedBigInteger('likeable_id'); $table->string('likeable_type', 120); $table->index(['likeable_type', 'likeable_id']);
 
             // liker_id و liker_type دستی تا nullable باشه
             $table->unsignedBigInteger('liker_id')->nullable();
-            $table->string('liker_type')->nullable();
+            $table->string('liker_type', 120)->nullable();
             $table->index(['liker_id', 'liker_type']);
 
             $table->uuid('guest_token')->nullable();

@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('media_files', function (Blueprint $table) {
             $table->id();
 
-            $table->morphs('fileable'); // fileable_id, fileable_type
+            $table->unsignedBigInteger('fileable_id'); $table->string('fileable_type', 120); $table->index(['fileable_type', 'fileable_id']); // fileable_id, fileable_type
 
             $table->string('type')->nullable(); // image, video, document, audio, etc.
             $table->string('path');             // مسیر فایل

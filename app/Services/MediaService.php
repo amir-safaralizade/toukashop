@@ -66,16 +66,6 @@ class MediaService
             throw new \Exception('Failed to save media record: ' . $e->getMessage());
         }
 
-        activity()
-            ->performedOn($media)
-            ->causedBy(auth()->user())
-            ->withProperties([
-                'group' => $group,
-                'ip' => get_client_ip(),
-                'agent' => get_user_agent(),
-                'source' => $uploadTo,
-            ])
-            ->log('File uploaded successfully');
 
         return $media;
     }
@@ -101,15 +91,6 @@ class MediaService
         }
 
         // Log activity for file deletion
-        activity()
-            ->performedOn($media)
-            ->causedBy(auth()->user())
-            ->withProperties([
-                'path' => $media->path,
-                'type' => $media->type,
-                'group' => $media->group,
-            ])
-            ->log('File deleted');
 
         return $media->delete();
     }
