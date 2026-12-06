@@ -597,6 +597,16 @@
                     @endif
                 </div>
 
+                @if ($errors->has('cart') || $errors->has('coupon'))
+                    <div class="alert alert-danger mt-4" role="alert">
+                        @foreach (['cart', 'coupon'] as $errorKey)
+                            @foreach ($errors->get($errorKey) as $message)
+                                <div><i class="bi bi-exclamation-triangle me-2"></i>{{ $message }}</div>
+                            @endforeach
+                        @endforeach
+                    </div>
+                @endif
+
                 @if ($order->items->count() > 0)
                     @if (!auth()->check() || auth()->user()->is_guest)
                         <div class="checkout-form mt-5 text-center">

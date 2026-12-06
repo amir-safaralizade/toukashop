@@ -58,7 +58,16 @@ class CartService
             'product_variant_id' => $item->product_variant_id, 'quantity' => $item->quantity,
         ])->all());
         if ($cart->coupon_id) {
-            app(CouponService::class)->applyToOrder($order, \App\Models\Coupon::findOrFail($cart->coupon_id)->code);
+            try {
+                $coupon = \App\Models\Coupon::find($cart->coupon_id)
+                    ?? throw new \Exception('کد تخفیف دیگر معتبر نیست.');
+                app(CouponService::class)->applyToOrder($order, $coupon->code);
+            } catch (\Exception $exception) {
+                // The finalize controller removes the coupon from the cart so the customer can retry.
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'coupon' => 'کد تخفیف اعمال‌شده روی سبد دیگر قابل استفاده نیست و از سبد حذف شد: ' . $exception->getMessage(),
+                ]);
+            }
         }
         $cart->update(['status' => 'checked_out', 'active_user_id' => null, 'checked_out_order_id' => $order->id]);
 

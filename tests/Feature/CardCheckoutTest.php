@@ -76,6 +76,16 @@ class CardCheckoutTest extends TestCase
         $this->assertDatabaseHas('carts', ['id' => 1, 'status' => 'active']);
     }
 
+    public function test_stock_shortage_redirects_to_cart_with_message(): void
+    {
+        DB::table('product_variants')->update(['stock' => 1]);
+        $this->checkout()->assertRedirect(route('cart.mycart'))->assertSessionHasErrors('cart');
+        $this->assertStringContainsString('1 عدد', session('errors')->first('cart'));
+        $this->assertSame(0, Order::count());
+        $this->assertDatabaseHas('product_variants', ['stock' => 1]);
+        $this->assertDatabaseHas('carts', ['id' => 1, 'status' => 'active']);
+    }
+
     public function test_finalization_rechecks_product_after_order_creation(): void
     {
         $service = app(\App\Services\OrderService::class);
@@ -106,7 +116,7 @@ class CardCheckoutTest extends TestCase
         $this->assertEquals($order->final_price, $payment->amount);
         $this->assertSame('checked_out', \App\Models\Cart::findOrFail(1)->status);
         $this->assertSame(8, (int) DB::table('product_variants')->value('stock'));
-        $this->checkout()->assertNotFound();
+        $this->checkout()->assertRedirect(route('cart.mycart'))->assertSessionHasErrors('cart');
         $this->assertSame(1, Order::count());
         $this->assertSame(1, DB::table('transactions')->count());
         $this->assertSame(8, (int) DB::table('product_variants')->value('stock'));
@@ -211,15 +221,10 @@ class CardCheckoutTest extends TestCase
     public function test_payment_failure_rolls_back_order_finalization(): void
     {
         Schema::drop('transactions');
-        $this->withoutExceptionHandling();
-        try {
-            $this->checkout();
-            $this->fail('Expected payment persistence to fail.');
-        } catch (\Illuminate\Database\QueryException $exception) {
-            $this->assertSame(0, Order::count());
-            $this->assertSame('active', \App\Models\Cart::findOrFail(1)->status);
-            $this->assertSame(10, (int) DB::table('product_variants')->value('stock'));
-            $this->assertSame(0, DB::table('shipments')->count());
-        }
+        $this->checkout()->assertRedirect(route('cart.mycart'))->assertSessionHasErrors('cart');
+        $this->assertSame(0, Order::count());
+        $this->assertSame('active', \App\Models\Cart::findOrFail(1)->status);
+        $this->assertSame(10, (int) DB::table('product_variants')->value('stock'));
+        $this->assertSame(0, DB::table('shipments')->count());
     }
 }
