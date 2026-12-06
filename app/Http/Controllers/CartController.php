@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\CartItem;
 use App\Models\Cart;
 use App\Services\CartService;
+use App\Services\GuestSession;
 use App\Models\Product;
 use App\Models\Province;
 use App\Models\Transaction;
@@ -45,8 +46,13 @@ class CartController extends Controller
         $page = Page::where('name', 'mycart')->firstOrfail();
         recordVisit($page);
         $is_online_pay_active = true;
-        $order = $this->orderService->getCurrentCart(true);
-        $order->load([
+        // Viewing the cart never creates a user or a cart row; visitors without one see an empty cart.
+        $order = auth()->check() ? app(CartService::class)->current() : null;
+        if (! $order) {
+            $order = new Cart(['total_price' => 0, 'discount_amount' => 0, 'final_price' => 0]);
+            $order->setRelation('items', collect());
+        }
+        $order->loadMissing([
             'items.product',
             'items.attributeValues.attribute'
         ]);
@@ -77,7 +83,6 @@ class CartController extends Controller
             if (! $product) {
                 return response()->json(['success' => false, 'message' => 'این محصول در حال حاضر قابل خرید نیست.', 'type' => 'product_unavailable'], 422);
             }
-            $order = $this->orderService->getCurrentCart(true);
             $quantity = $request->input('quantity', 1);
 
             // ========== COLLECT ATTRIBUTES ==========
@@ -152,6 +157,10 @@ class CartController extends Controller
                     ], 422);
                 }
             }
+
+            // The first real add-to-cart is where a visitor becomes a guest user.
+            app(GuestSession::class)->ensure();
+            $order = $this->orderService->getCurrentCart(true);
 
             // ========== STOCK VALIDATION ==========
             $totalQuantity = $quantity;
