@@ -86,9 +86,7 @@ class CheckoutController extends Controller
                 if ($order->transactions()->where('status', 'success')->exists()) {
                     return route('account.orders.show', $order);
                 }
-                if ($order->status === 'pending') {
-                    $this->orderService->finalizeOrder($order);
-                } elseif ($order->status !== 'ready_to_pay') {
+                if (!in_array($order->status, ['pending', 'ready_to_pay'], true)) {
                     return route('account.orders.show', $order);
                 }
 
@@ -101,6 +99,17 @@ class CheckoutController extends Controller
                     return 'https://gateway.zibal.ir/start/' . rawurlencode($pending->Authority);
                 }
 
+                $key = "checkoutPrices.{$order->id}";
+                $confirmation = request()->isMethod('post') ? (string) request()->string('price_token') : null;
+                $review = $this->orderService->reviewPrices($order, session($key, []), $confirmation);
+                if ($review) {
+                    $this->orderService->releaseReservation($order);
+                    return redirect()->route('account.orders.show', $order)
+                        ->with("priceReview_{$order->id}", $review);
+                }
+                if ($order->status === 'pending') {
+                    $this->orderService->finalizeOrder($order);
+                }
                 $token = gen_transaction_id();
                 $url = $paymentService->pay(new PaymentRequestDTO(
                     orderId: $order->id,
@@ -116,6 +125,10 @@ class CheckoutController extends Controller
 
                 return $url;
             });
+            if ($url instanceof \Illuminate\Http\RedirectResponse) {
+                return $url;
+            }
+            session()->forget("checkoutPrices.{$order->id}");
             return redirect($url);
         } catch (\Exception $exception) {
             report($exception);

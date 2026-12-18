@@ -12,6 +12,9 @@
 <main class="order-page"><div class="container" style="max-width:850px">
     @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
     @if($order->payment_method === 'online' && in_array($order->status, ['pending', 'ready_to_pay'], true) && !$order->transactions->contains('status', 'success'))
+        @if($review = session("priceReview_{$order->id}"))
+            @include('site.pages.account.price-review')
+        @endif
         <a class="btn btn-primary" href="{{ route('payment.redirect', [$order, config('payment.active_provider')]) }}">ادامه پرداخت همین سفارش</a>
     @endif
     @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif

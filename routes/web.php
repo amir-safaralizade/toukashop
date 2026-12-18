@@ -75,7 +75,7 @@ Route::middleware(IdentifyAnonymousClient::class)->group(function () {
     });
 
     Route::controller(CheckoutController::class)->prefix('checkout')->group(function () {
-        Route::get('/pay/{order_id}/{provider}', 'redirectToGateway')->name('payment.redirect');
+        Route::match(['get', 'post'], '/pay/{order_id}/{provider}', 'redirectToGateway')->name('payment.redirect');
         // A bank POST may omit SameSite session cookies. Do not replace the
         // customer's session or anonymous identity while verifying a payment.
         Route::any('/payment/callback/{our_token}', 'paymentCallback')->name('payment.callback')->withoutMiddleware([

@@ -111,6 +111,52 @@ class OrderService
         $couponService->applyToOrder($order, $code);
     }
 
+    // Called with the order locked, before creating a new online payment.
+    public function reviewPrices(Order $order, array $displayed, ?string $confirmation): ?array
+    {
+        $changes = [];
+        $lines = [];
+        $total = 0;
+        $order->load('items', 'shipment');
+        foreach ($order->items->sortBy('product_variant_id') as $item) {
+            $variant = $this->purchasableVariant((int) $item->product_variant_id);
+            $price = (int) ($variant->price ?? $variant->product->price);
+            $old = (int) ($displayed[$variant->id] ?? $item->unit_price);
+            $lines[$item->id] = [$price, (int) $item->quantity];
+            $total += $price * $item->quantity;
+            if ($old !== $price) {
+                $changes[] = [
+                    'name' => $variant->product->name,
+                    'attributes' => collect($item->receipt_snapshot['attributes'] ?? [])->pluck('value')->implode('، '),
+                    'old' => $old, 'new' => $price,
+                ];
+            }
+        }
+
+        $discount = (int) $order->discount_amount;
+        if ($total !== (int) $order->total_price && $discount > 0) {
+            $coupon = $order->coupons()->firstOrFail();
+            $discount = app(CouponService::class)->calculateDiscount($coupon, $total);
+        }
+        $final = $total - $discount + (int) $order->shipment->shipping_cost;
+        if ($final <= 0) {
+            throw new \DomainException('Invalid payment amount');
+        }
+        $token = hash_hmac('sha256', json_encode([$order->id, $lines, $final]), config('app.key'));
+        if (($changes || $confirmation !== null) && !hash_equals($token, $confirmation ?? '')) {
+            return compact('changes', 'final', 'token');
+        }
+        foreach ($order->items as $item) {
+            [$price, $quantity] = $lines[$item->id];
+            if ((int) $item->unit_price !== $price) {
+                $item->update(['unit_price' => $price, 'total_price' => $price * $quantity]);
+            }
+        }
+        $order->update(['total_price' => $total, 'discount_amount' => $discount, 'final_price' => $final]);
+
+        return null;
+    }
+
     public function finalizeOrder(Order $order): void
     {
         DB::transaction(function () use ($order) {

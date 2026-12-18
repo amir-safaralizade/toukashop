@@ -122,6 +122,50 @@ class CardCheckoutTest extends TestCase
         $this->assertSame(8, (int) DB::table('product_variants')->value('stock'));
     }
 
+    public function test_retry_checks_catalog_after_stock_was_released(): void
+    {
+        $this->checkout('online');
+        $order = Order::findOrFail(1);
+        app(\App\Services\OrderService::class)->releaseReservation($order);
+        DB::table('product_variants')->update(['price' => 175]);
+        $this->mock(\App\Services\Payment\PaymentService::class)->shouldNotReceive('pay');
+        $this->get(route('payment.redirect', [$order, config('payment.active_provider')]))
+            ->assertRedirect(route('account.orders.show', $order))
+            ->assertSessionHas('priceReview_1.final', 350);
+        $this->assertEquals(10, DB::table('product_variants')->value('stock'));
+        $this->assertDatabaseCount('transactions', 0);
+    }
+
+    public function test_price_review_rechecks_confirmation_and_keeps_active_attempt_fixed(): void
+    {
+        DB::table('product_variants')->update(['price' => 150]);
+        $this->checkout('online');
+        $order = Order::findOrFail(1);
+        $link = route('payment.redirect', [$order, config('payment.active_provider')]);
+        $service = $this->mock(\App\Services\Payment\PaymentService::class);
+        $service->shouldReceive('pay')->once()->andReturnUsing(function ($dto) use ($order) {
+            $this->assertEquals(160, $dto->amount);
+            $order->transactions()->create(['our_token' => $dto->our_token, 'gateway' => 'zibal', 'amount' => 160, 'status' => 'pending']);
+            return 'https://example.test/pay';
+        });
+        $this->get($link)->assertRedirect(route('account.orders.show', $order))->assertSessionHas('priceReview_1');
+        $review = session('priceReview_1');
+        $this->assertEquals(100, $review['changes'][0]['old']);
+        $this->assertEquals(300, $review['final']);
+        $this->view('site.pages.account.price-review', compact('review', 'order'))->assertSee('تأیید و پرداخت');
+        $this->assertEquals(10, DB::table('product_variants')->value('stock'));
+        DB::table('product_variants')->update(['price' => 80]);
+        $this->post($link, ['price_token' => $review['token']])->assertRedirect(route('account.orders.show', 1))->assertSessionHas('priceReview_1');
+        $this->assertEquals(160, session('priceReview_1.final'));
+        $this->assertDatabaseCount('transactions', 0);
+        $this->post($link, ['price_token' => session('priceReview_1.token')])->assertRedirect('https://example.test/pay');
+        $this->assertDatabaseHas('order_items', ['unit_price' => 80, 'total_price' => 160]);
+        DB::table('product_variants')->update(['price' => 250]);
+        $this->get($link)->assertRedirect('https://example.test/pay');
+        $this->assertEquals(160, $order->fresh()->final_price);
+        $this->assertEquals(8, DB::table('product_variants')->value('stock'));
+    }
+
     public function test_reopening_payment_reuses_attempt_and_old_failure_preserves_stock(): void
     {
         $this->mock(\App\Services\Sms\SmsService::class)->shouldReceive('sendTemplate')->once()->andReturn(true);

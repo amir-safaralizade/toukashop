@@ -258,6 +258,8 @@ class CartController extends Controller
             'shipping_address' => ['required', 'string', 'max:1000'],
             'shipping_method' => ['required', 'in:Vanguard_Post'],
             'payment_method' => ['required', 'in:online,card,cod'],
+            'displayed_prices' => ['sometimes', 'array'],
+            'displayed_prices.*' => ['integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [
             'postal_code.regex' => 'لطفا جهت ارسال صحیح و مطمئن مرسوله خود کد پستی صحبح وارد کنید.',
@@ -312,6 +314,17 @@ class CartController extends Controller
                 ]);
             }
             $order = app(CartService::class)->toOrder($cart);
+            if ($request->payment_method === 'online') {
+                // Display reference only. The gateway amount always comes from the catalog.
+                $prices = $cart->items->pluck('unit_price', 'product_variant_id')->all();
+                $displayed = array_replace($prices, array_intersect_key($request->input('displayed_prices', []), $prices));
+                $changed = $order->items->filter(fn ($item) =>
+                    (int) $displayed[$item->product_variant_id] !== (int) $item->unit_price
+                )->pluck('product_variant_id')->all();
+                if ($changed) {
+                    session()->put("checkoutPrices.{$order->id}", array_intersect_key($displayed, array_flip($changed)));
+                }
+            }
 
             $order->load('items.product');
             if ($order->items->isEmpty()) {

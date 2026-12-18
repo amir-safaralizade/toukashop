@@ -621,6 +621,9 @@
                         <h3 class="form-title"><i class="bi bi-credit-card me-2"></i>تکمیل سفارش</h3>
 
                         <form method="POST" action="{{ route('cart.finalize') }}" id="checkoutForm">
+                            @foreach($order->items as $line)
+                                <input type="hidden" name="displayed_prices[{{ $line->product_variant_id }}]" value="{{ (int) $line->unit_price }}">
+                            @endforeach
                             @csrf
 
                             <!-- اطلاعات تحویل گیرنده -->
