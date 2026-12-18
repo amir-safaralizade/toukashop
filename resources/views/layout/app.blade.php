@@ -422,11 +422,11 @@
                     <div class="footer-logo">
                         <img src="{{ site_setting('logo', 'site/logos/black-logo-min.png') }}" alt="toukashop Logo"
                             width="80px">
-                        <a referrerpolicy='origin' target='_blank'
-                            href='https://trustseal.enamad.ir/?id=647409&Code=rQChuLlTGm7dyB07eVp7fZ6W6RBSsHqn'><img
-                                referrerpolicy='origin'
-                                src='https://trustseal.enamad.ir/logo.aspx?id=647409&Code=rQChuLlTGm7dyB07eVp7fZ6W6RBSsHqn'
-                                alt='' style='cursor:pointer' code='rQChuLlTGm7dyB07eVp7fZ6W6RBSsHqn'></a>
+                        <a id="enamad-link" referrerpolicy="origin" target="_blank" rel="noopener"
+                            href="https://trustseal.enamad.ir/?id=647409&amp;Code=rQChuLlTGm7dyB07eVp7fZ6W6RBSsHqn">
+                            <img src="{{ asset('images/enamad.jpg') }}" width="90" height="90"
+                                alt="استعلام نماد اعتماد الکترونیکی توکا" style="border-radius:8px">
+                        </a>
                     </div>
                     <p class="mb-4">ما در توکا پت با عشق به حیوانات و تعهد به کیفیت، بهترین محصولات را برای حیوانات
                         خانگی شما ارائه می‌دهیم.</p>
