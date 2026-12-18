@@ -61,7 +61,7 @@ class Product extends Model
     public function tags()
     {
         return $this->belongsToMany(
-            \App\Models\Tag::class,
+            Tag::class,
             'tag_objects',
             'object_id',
             'tag_id'

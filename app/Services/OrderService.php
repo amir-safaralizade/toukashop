@@ -31,6 +31,16 @@ class OrderService
         return $variant;
     }
 
+    private function insufficientStock(ProductVariant $variant): \Illuminate\Validation\ValidationException
+    {
+        $available = max(0, (int) $variant->stock);
+        $message = $available > 0
+            ? "موجودی «{$variant->product->name}» کافی نیست؛ فقط {$available} عدد موجود است. لطفاً تعداد را در سبد خرید اصلاح کنید."
+            : "«{$variant->product->name}» ناموجود شده است. لطفاً آن را از سبد خرید حذف کنید.";
+
+        return \Illuminate\Validation\ValidationException::withMessages(['cart' => $message]);
+    }
+
     public function createOrder(array $cartItems, ?string $shippingAddress = null): Order
     {
         return DB::transaction(function () use ($cartItems, $shippingAddress) {
@@ -45,7 +55,7 @@ class OrderService
             foreach ($requestedByVariant as $variantId => $requestedQuantity) {
                 $variant = $this->purchasableVariant($variantId);
                 if ($variant->stock < $requestedQuantity) {
-                    throw new \Exception("موجودی واریانت {$variant->id} کافی نیست.");
+                    throw $this->insufficientStock($variant);
                 }
             }
 
@@ -114,7 +124,9 @@ class OrderService
                 throw new \Exception("نمی‌توان سفارشی بدون آیتم را نهایی کرد.");
             }
             if ($order->final_price <= 0) {
-                throw new \Exception("مبلغ سفارش نامعتبر است.");
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cart' => 'مبلغ نهایی سفارش صفر است و امکان ثبت آن وجود ندارد. لطفاً با پشتیبانی تماس بگیرید.',
+                ]);
             }
             if (!$order->shipment) {
                 throw new \Exception("اطلاعات ارسال برای این سفارش ثبت نشده است.");
@@ -124,7 +136,7 @@ class OrderService
             foreach ($order->items->sortBy('product_variant_id') as $item) {
                 $variant = $this->purchasableVariant((int) $item->product_variant_id);
                 if ($variant->stock < $item->quantity) {
-                    throw new \Exception("موجودی واریانت {$variant->id} کافی نیست.");
+                    throw $this->insufficientStock($variant);
                 }
                 $variant->decrement('stock', $item->quantity);
                 $productsToUpdate[$variant->product_id] = $variant->product;

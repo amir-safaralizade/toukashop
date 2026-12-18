@@ -252,6 +252,24 @@
             margin-top: 20px;
         }
 
+        /* Images and tables from the panel editor must not overflow the description tab. */
+        .product-description-content img {
+            max-width: 100%;
+            height: auto;
+        }
+
+        .product-description-content table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1rem;
+        }
+
+        .product-description-content th,
+        .product-description-content td {
+            border: 1px solid #dee2e6;
+            padding: .5rem;
+        }
+
         .related-products {
             margin: 60px 0;
         }

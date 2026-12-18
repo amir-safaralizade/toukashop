@@ -54,7 +54,6 @@ Route::middleware(IdentifyAnonymousClient::class)->group(function () {
         Route::get('/show/{slug}', 'product')->name('show');
         Route::get('/category/{slug}', 'category')->name('categories');
         Route::get('/tags/{slug}', 'tag')->name('tag');
-        Route::get('/testtt', 'tests');
     });
 
     Route::middleware(\App\Http\Middleware\LockCart::class)->prefix('cart')->controller(CartController::class)->name('cart.')->group(function () {

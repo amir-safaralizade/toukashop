@@ -105,6 +105,24 @@
             margin-bottom: 50px;
         }
 
+        /* Images and tables from the panel editor must not overflow the article card. */
+        .article-body img {
+            max-width: 100%;
+            height: auto;
+        }
+
+        .article-body table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1rem;
+        }
+
+        .article-body th,
+        .article-body td {
+            border: 1px solid #dee2e6;
+            padding: .5rem;
+        }
+
         .intro-text {
             font-size: 1.2rem;
             color: #444;

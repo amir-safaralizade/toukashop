@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\CartItem;
 use App\Models\Cart;
 use App\Services\CartService;
+use App\Services\GuestSession;
 use App\Models\Product;
 use App\Models\Province;
 use App\Models\Transaction;
@@ -45,8 +46,13 @@ class CartController extends Controller
         $page = Page::where('name', 'mycart')->firstOrfail();
         recordVisit($page);
         $is_online_pay_active = true;
-        $order = $this->orderService->getCurrentCart(true);
-        $order->load([
+        // Viewing the cart never creates a user or a cart row; visitors without one see an empty cart.
+        $order = auth()->check() ? app(CartService::class)->current() : null;
+        if (! $order) {
+            $order = new Cart(['total_price' => 0, 'discount_amount' => 0, 'final_price' => 0]);
+            $order->setRelation('items', collect());
+        }
+        $order->loadMissing([
             'items.product',
             'items.attributeValues.attribute'
         ]);
@@ -77,7 +83,6 @@ class CartController extends Controller
             if (! $product) {
                 return response()->json(['success' => false, 'message' => 'این محصول در حال حاضر قابل خرید نیست.', 'type' => 'product_unavailable'], 422);
             }
-            $order = $this->orderService->getCurrentCart(true);
             $quantity = $request->input('quantity', 1);
 
             // ========== COLLECT ATTRIBUTES ==========
@@ -152,6 +157,10 @@ class CartController extends Controller
                     ], 422);
                 }
             }
+
+            // The first real add-to-cart is where a visitor becomes a guest user.
+            app(GuestSession::class)->ensure();
+            $order = $this->orderService->getCurrentCart(true);
 
             // ========== STOCK VALIDATION ==========
             $totalQuantity = $quantity;
@@ -254,8 +263,54 @@ class CartController extends Controller
             'postal_code.regex' => 'لطفا جهت ارسال صحیح و مطمئن مرسوله خود کد پستی صحبح وارد کنید.',
         ]);
 
-        $order = DB::transaction(function () use ($request, $postalCode) {
-            $cart = Cart::where('active_user_id', auth()->id())->lockForUpdate()->firstOrFail();
+        try {
+            $order = $this->placeOrder($request, $postalCode);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            if (array_key_exists('coupon', $exception->errors())) {
+                $this->removeCouponFromCart();
+            }
+
+            return redirect()->route('cart.mycart')->withInput()->withErrors($exception->errors());
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return redirect()->route('cart.mycart')->withInput()->withErrors([
+                'cart' => 'ثبت سفارش با خطا مواجه شد و هیچ مبلغی از شما کسر نشد. لطفاً سبد خرید را بررسی و دوباره تلاش کنید.',
+            ]);
+        }
+
+        if ($request->payment_method === 'online') {
+            return redirect()->route('payment.redirect', ['order_id' => $order->id, 'provider' => config('payment.active_provider')]);
+        }
+
+        if ($request->payment_method === 'card') {
+            return redirect()->route('account.orders.show', $order)
+                ->with('success', 'سفارش شما ثبت شد و در انتظار تأیید پرداخت کارت‌به‌کارت توسط مدیر است.');
+        }
+
+        return redirect()->route('account.orders.show', $order)
+            ->with('success', 'سفارش پرداخت در محل ثبت شد.');
+    }
+
+    private function removeCouponFromCart(): void
+    {
+        $cart = Cart::where('active_user_id', auth()->id())->where('status', 'active')->first();
+        if (! $cart) {
+            return;
+        }
+        $cart->update(['coupon_id' => null, 'discount_amount' => 0]);
+        app(CartService::class)->refreshPrices($cart);
+    }
+
+    private function placeOrder(Request $request, string $postalCode): Order
+    {
+        return DB::transaction(function () use ($request, $postalCode) {
+            $cart = Cart::where('active_user_id', auth()->id())->lockForUpdate()->first();
+            if (! $cart) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cart' => 'سبد خرید شما خالی است!',
+                ]);
+            }
             $order = app(CartService::class)->toOrder($cart);
 
             $order->load('items.product');
@@ -305,18 +360,6 @@ class CartController extends Controller
 
             return $order->fresh();
         });
-
-        if ($request->payment_method === 'online') {
-            return redirect()->route('payment.redirect', ['order_id' => $order->id, 'provider' => config('payment.active_provider')]);
-        }
-
-        if ($request->payment_method === 'card') {
-            return redirect()->route('account.orders.show', $order)
-                ->with('success', 'سفارش شما ثبت شد و در انتظار تأیید پرداخت کارت‌به‌کارت توسط مدیر است.');
-        }
-
-        return redirect()->route('account.orders.show', $order)
-            ->with('success', 'سفارش پرداخت در محل ثبت شد.');
     }
 
     public function couponApply(Request $request, CouponService $couponService)
