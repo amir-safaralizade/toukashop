@@ -8,7 +8,7 @@
 <style>
     .home-page { background:#f5f6f7; color:#26323c; overflow:hidden; }
     .home-slider { position:relative; background:#edf0f2; }
-    .home-slider .carousel-item { height:clamp(390px,57vw,640px); }
+    .home-slider .carousel-item { height:clamp(195px,28.5vw,320px); }
     .home-slide-image { width:100%; height:100%; object-fit:cover; }
     .home-slide-content { position:absolute; z-index:2; top:50%; right:max(6vw,24px); width:min(540px,80%); transform:translateY(-50%); color:#fff; }
     .home-slide-content h1 { font-size:clamp(1.8rem,4.5vw,3.8rem); line-height:1.45; font-weight:950; text-shadow:0 3px 18px rgba(0,0,0,.2); }
@@ -31,8 +31,8 @@
     .section-head h2 { margin:6px 0 0; font-size:clamp(1.55rem,3vw,2.25rem); font-weight:950; }
     .section-head p { color:#74808a; margin:8px 0 0; }.section-more{color:#e94560;text-decoration:none;font-weight:900;white-space:nowrap}
     .pet-category-section { padding:32px 0; background:#fff; border-bottom:1px solid #e8ebed; }
-    .pet-category-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:15px; }
-    .pet-category { min-width:0; color:#28343e; text-align:center; text-decoration:none; }
+    .pet-category-grid { --columns:6; --gap:15px; display:flex; flex-wrap:wrap; justify-content:center; gap:var(--gap); }
+    .pet-category { flex:0 0 calc((100% + var(--gap)) / var(--columns) - var(--gap)); min-width:0; color:#28343e; text-align:center; text-decoration:none; }
     .pet-category-image { aspect-ratio:1; overflow:hidden; padding:6px; border:1px solid #e4e8eb; border-radius:50%; background:#fff; box-shadow:0 9px 25px rgba(31,41,55,.06); transition:.25s; }
     .pet-category-image img { width:100%;height:100%;object-fit:cover;border-radius:50%;background:#f1f3f4;transition:.35s}.pet-category:hover .pet-category-image{transform:translateY(-5px);border-color:#edaeba;box-shadow:0 15px 34px rgba(31,41,55,.1)}.pet-category:hover img{transform:scale(1.05)}
     .pet-category h3 { margin:12px 0 3px;font-size:.9rem;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pet-category span{color:#7b858f;font-size:.72rem}
@@ -49,8 +49,14 @@
     .home-product-foot { display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:12px; margin-top:auto; border-top:1px solid #f0f2f3; }.home-price{font-size:.9rem;font-weight:950;white-space:nowrap}.product-arrow{width:35px;height:35px;display:grid;place-items:center;border-radius:11px;color:#fff;background:#e94560;text-decoration:none}
     .banner-grid { display:grid; grid-template-columns:1.35fr .65fr; gap:16px; }.home-banner{min-height:430px;position:relative;display:flex;align-items:end;overflow:hidden;border-radius:16px;background:#e9edf0 center/cover;color:#fff;text-decoration:none;transition:.2s}.home-banner:hover{color:#fff;box-shadow:0 12px 30px rgba(31,41,55,.12)}.home-banner:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(15,24,29,.78),rgba(15,24,29,.02) 72%)}.home-banner-content{position:relative;z-index:1;padding:24px}.home-banner h3{font-size:1.4rem;font-weight:950}.home-banner p{margin:5px 0 0;color:#e5eaed}.banner-side{display:grid;grid-template-rows:1fr 1fr;gap:16px}.banner-side .home-banner{min-height:0}.banner-side .home-banner-content{padding:18px}.banner-side h3{font-size:1.05rem}.banner-side p{font-size:.78rem;line-height:1.7}
     .article-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:19px}.home-article{overflow:hidden;border:1px solid #e6eaed;border-radius:22px;background:#fff}.home-article img{width:100%;aspect-ratio:1/.58;object-fit:cover;background:#eef0f2}.article-body{padding:17px}.article-body span{color:#e94560;font-size:.72rem;font-weight:850}.article-body h3{font-size:.98rem;line-height:1.8;font-weight:900;margin:7px 0}.article-body p{color:#737e88;font-size:.8rem;line-height:1.8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.article-link{color:#e94560;text-decoration:none;font-size:.8rem;font-weight:850}
-    @media(max-width:991px){.benefits-grid{grid-template-columns:repeat(2,1fr)}.product-grid-home{grid-template-columns:repeat(2,1fr)}.pet-category-grid{grid-template-columns:repeat(3,1fr)}.banner-grid{grid-template-columns:1fr}.banner-side{grid-template-columns:1fr 1fr;grid-template-rows:1fr}.banner-side .home-banner{min-height:210px}.article-grid{grid-template-columns:repeat(2,1fr)}}
-    @media(max-width:575px){.home-slider .carousel-item{height:360px}.home-slide-content{top:auto;right:20px;bottom:48px;width:calc(100% - 40px);transform:none}.home-slide-content h1{font-size:1.75rem;text-shadow:0 2px 10px rgba(0,0,0,.65)}.home-slider .carousel-control-prev,.home-slider .carousel-control-next{display:none}.pet-category-section{padding:26px 0}.pet-category-grid{grid-template-columns:repeat(3,1fr);gap:12px}.pet-category h3{font-size:.78rem}.benefit{padding:16px 8px}.benefit small{display:none}.home-section{padding:9px 0}.home-section>.container{padding:18px 12px;border-radius:0;border-right:0;border-left:0}.section-head{align-items:flex-start}.product-grid-home{gap:9px}.home-products-slider{grid-auto-columns:minmax(190px,78vw)}.product-slider-btn{display:none}.home-product-body{padding:11px}.article-grid{grid-template-columns:1fr}.banner-side{grid-template-columns:1fr}.banner-side .home-banner{min-height:190px}}
+    @media(max-width:991px){.benefits-grid{grid-template-columns:repeat(2,1fr)}.product-grid-home{grid-template-columns:repeat(2,1fr)}.pet-category-grid{--columns:3}.banner-grid{grid-template-columns:1fr}.banner-side{grid-template-columns:1fr 1fr;grid-template-rows:auto;align-items:start}.article-grid{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:575px){.home-slider .carousel-item{height:180px}.home-slide-content{top:auto;right:20px;bottom:48px;width:calc(100% - 40px);transform:none}.home-slide-content h1{font-size:1.75rem;text-shadow:0 2px 10px rgba(0,0,0,.65)}.home-slider .carousel-control-prev,.home-slider .carousel-control-next{display:none}.pet-category-section{padding:26px 0}.pet-category-grid{--gap:12px}.pet-category h3{font-size:.78rem}.benefit{padding:16px 8px}.benefit small{display:none}.home-section{padding:9px 0}.home-section>.container{padding:18px 12px;border-radius:0;border-right:0;border-left:0}.section-head{align-items:flex-start}.product-grid-home{gap:9px}.home-products-slider{grid-auto-columns:minmax(190px,78vw)}.product-slider-btn{display:none}.home-product-body{padding:11px}.article-grid{grid-template-columns:1fr}.banner-side{grid-template-columns:1fr}}
+    .home-banner-image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    @media(max-width:991px) {
+        .banner-grid .home-banner { display:block; min-height:0; min-width:0; }
+        .home-banner-image { position:static; display:block; height:auto; }
+        .banner-grid .home-banner .home-banner-content { position:absolute; inset:auto 0 0; }
+    }
 </style>
 @endsection
 
@@ -85,8 +91,8 @@
     @if($data->banners->isNotEmpty())
     <section class="home-section soft"><div class="container"><div class="banner-grid">
         @php($mainBanner=$data->banners->first())
-        <a class="home-banner" href="{{ $mainBanner->link ?: route('products.index') }}" style="background-image:url('{{ get_full_url($mainBanner->image) }}')"><div class="home-banner-content"><h3>{{ $mainBanner->title }}</h3><p>{{ $mainBanner->description }}</p></div></a>
-        <div class="banner-side">@foreach($data->banners->skip(1) as $banner)<a class="home-banner" href="{{ $banner->link ?: route('products.index') }}" style="background-image:url('{{ get_full_url($banner->image) }}')"><div class="home-banner-content"><h3>{{ $banner->title }}</h3><p>{{ $banner->description }}</p></div></a>@endforeach</div>
+        <a class="home-banner" href="{{ $mainBanner->link ?: route('products.index') }}"><img class="home-banner-image" src="{{ get_full_url($mainBanner->image) }}" alt=""><div class="home-banner-content"><h3>{{ $mainBanner->title }}</h3><p>{{ $mainBanner->description }}</p></div></a>
+        <div class="banner-side">@foreach($data->banners->skip(1) as $banner)<a class="home-banner" href="{{ $banner->link ?: route('products.index') }}"><img class="home-banner-image" src="{{ get_full_url($banner->image) }}" alt=""><div class="home-banner-content"><h3>{{ $banner->title }}</h3><p>{{ $banner->description }}</p></div></a>@endforeach</div>
     </div></div></section>
     @endif
 
