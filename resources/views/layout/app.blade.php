@@ -444,6 +444,8 @@
                             <li><a href="{{ route('products.index') }}">محصولات</a></li>
                             <li><a href="{{ route('posts.index') }}">وبلاگ</a></li>
                             <li><a href="{{ route('page.about_us') }}">درباره ما</a></li>
+                            <li><a href="{{ route('page.purchase_terms') }}">قوانین و مقررات خرید</a></li>
+                            <li><a href="{{ route('page.return_policy') }}">شرایط بازگشت و مرجوعی کالا</a></li>
                         </ul>
                     </div>
                 </div>

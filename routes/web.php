@@ -15,8 +15,18 @@ use App\Http\Middleware\EnsureCustomerAuthenticated;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use App\Http\Controllers\SitemapController;
 
-
+  Route::name('page.')->controller(HomeController::class)->group(function () {
+        Route::get('/', 'home')->name('home');
+        Route::get('privacy', 'privacy')->name('privacy');
+        Route::get('order-tracking', 'orderTracking')->name('orderTracking');
+        Route::get('about-us', 'aboutUs')->name('about_us');
+        Route::get('search_page', 'search_page')->name('search_page');
+    });
+    
 Route::middleware(IdentifyAnonymousClient::class)->group(function () {
+
+    Route::view('return-policy', 'site.pages.return-policy')->name('page.return_policy');
+    Route::view('purchase-terms', 'site.pages.purchase-terms')->name('page.purchase_terms');
 
     Route::prefix('auth')->controller(AuthController::class)->name('auth.')->group(function () {
         Route::get('login', 'loginView')->name('login-view');
